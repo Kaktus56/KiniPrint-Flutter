@@ -27,10 +27,11 @@ class ImageProcessor {
       bool useDithering, 
       bool isWhiteBg, 
       double rotation, 
-      double scale) async {
+      double scale,
+      bool invert,
+      double blurRadius,
+      double sobelWeight) async {
       
-    final int bgColor = isWhiteBg ? 255 : 0;
-
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
     // Поворот
@@ -42,7 +43,6 @@ class ImageProcessor {
     // Масштабирование
     int targetWidth = (384 * scale).round();
     int targetHeight = (rotated.height * targetWidth / rotated.width).round();
-    
     img.Image resized = img.copyResize(rotated, width: targetWidth, height: targetHeight);
     
     // Обрезаем картинку если она больше 384px.
@@ -54,7 +54,45 @@ class ImageProcessor {
     }
     img.Image cropped = img.copyCrop(resized, x: cropX, y: 0, width: cropWidth, height: targetHeight);
 
+    // --- ПРИМЕНЯЕМ ФИЛЬТРЫ К САМОЙ КАРТИНКЕ (до наложения на фон) ---
+    img.Image processed = cropped;
+    
+    // Инверсия (до яркости и контраста)
+    if (invert) {
+      processed = img.invert(processed);
+    }
+    
+    // Яркость и Контраст
+    processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
+    
+    // Размытие (Gaussian Blur)
+    if (blurRadius > 0.1) {
+      processed = img.gaussianBlur(processed, radius: blurRadius.toInt());
+    }  
+
+    // Контуры (Sobel)
+    if (sobelWeight > 0.01) {
+      img.Image edges = img.sobel(processed);
+
+      // ИНВЕРТИРУЕМ контуры, чтобы линии были черными, а фон белым
+      edges = img.invert(edges); 
+
+      // Смешиваем оригинал и контуры
+      for (int y = 0; y < processed.height; y++) {
+        for (int x = 0; x < processed.width; x++) {
+          final p = processed.getPixel(x, y);
+          final e = edges.getPixel(x, y);
+          int r = (p.r * (1 - sobelWeight) + e.r * sobelWeight).round().clamp(0, 255);
+          int g = (p.g * (1 - sobelWeight) + e.g * sobelWeight).round().clamp(0, 255);
+          int b = (p.b * (1 - sobelWeight) + e.b * sobelWeight).round().clamp(0, 255);
+          processed.setPixelRgb(x, y, r, g, b);
+        }
+      }
+    }
+
     // Создаем холст 384px и накладываем на него изображение
+    final int bgColor = isWhiteBg ? 255 : 0;
+
     int canvasHeight = targetHeight;
     img.Image canvas = img.Image(width: 384, height: canvasHeight);
     // Заливаем фон (белым или черным)
@@ -63,27 +101,29 @@ class ImageProcessor {
     // Центрируем изображение на холсте (по горизонтали и вертикали)
     int dx = (384 - cropWidth) ~/ 2;
     int dy = 0;
+        // Накладываем картинку с учетом прозрачности
+    img.compositeImage(canvas, processed, dstX: dx, dstY: dy);
     
-    // Накладываем картинку с учетом прозрачности
-    img.compositeImage(canvas, cropped, dstX: dx, dstY: dy);
+    // --- ФИНАЛЬНАЯ ОБРАБОТКА ХОЛСТА ---
+    img.Image finalProcessed = canvas;
 
-    // --- Дальше применяем фильтры к итоговому холсту ---
-    img.Image processed = img.adjustColor(canvas, brightness: brightness, contrast: contrast);
-    processed = img.grayscale(processed);
+    // В оттенки серого
+    finalProcessed = img.grayscale(finalProcessed);
     
+    // Бинаризация (Дизеринг или Порог)
     if (useDithering) {
       // Используем наш собственный надежный алгоритм
-      processed = _floydSteinbergDither(processed);
+      finalProcessed = _floydSteinbergDither(finalProcessed);
     } else {
-      for (int y = 0; y < processed.height; y++) {
-        for (int x = 0; x < processed.width; x++) {
-          final p = processed.getPixel(x, y);
+      for (int y = 0; y < finalProcessed.height; y++) {
+        for (int x = 0; x < finalProcessed.width; x++) {
+          final p = finalProcessed.getPixel(x, y);
           final val = p.r < threshold ? 0 : 255;
-          processed.setPixelRgb(x, y, val, val, val);
+          finalProcessed.setPixelRgb(x, y, val, val, val);
         }
       }
     }
-    return processed;
+    return finalProcessed;
   }
 
   // Ручная реализация дизеринга Флойда-Стейнберга

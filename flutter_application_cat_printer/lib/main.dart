@@ -166,10 +166,12 @@ class _MainScreenState extends State<MainScreen> {
   double _contrast = 1.0;
   int _threshold = 128;
   bool _useDithering = false;
-
   bool _isWhiteBackground = true; // true = белый фон, false = черный
   double _rotation = 0.0; // От -180 до 180
   double _scale = 1.0; // От 0.1 до 3.0
+  bool _invert = false;
+  double _blur = 0.0;
+  double _sobel = 0.0;
 
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
@@ -194,6 +196,9 @@ class _MainScreenState extends State<MainScreen> {
       _isWhiteBackground = true;
       _rotation = 0.0;
       _scale = 1.0;
+      _invert = false;
+      _blur = 0.0;
+      _sobel = 0.0;
     });
     _schedulePreviewUpdate();
   }
@@ -215,7 +220,17 @@ class _MainScreenState extends State<MainScreen> {
 
       // Обрабатываем в фоне, чтобы не вешать UI (через compute в будущем, пока просто await)
       final processed = await ImageProcessor.processForPreview(
-        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering, _isWhiteBackground, _rotation, _scale);
+        _cachedOriginal!, 
+        _brightness, 
+        _contrast, 
+        _threshold, 
+        _useDithering, 
+        _isWhiteBackground, 
+        _rotation, 
+        _scale, 
+        _invert, 
+        _blur, 
+        _sobel);
       
       //final packed = await ImageProcessor.getPackedData(processed, _threshold);
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
@@ -338,10 +353,17 @@ class _MainScreenState extends State<MainScreen> {
           _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
           _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
           _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
+          _buildSlider("Размытие", _blur, 0.0, 5.0, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
+          _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
           SwitchListTile(
             title: const Text("Дизеринг (Floyd-Steinberg)"),
             value: _useDithering,
             onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
+          ),
+          SwitchListTile(
+            title: const Text("Инверсия цветов"),
+            value: _invert,
+            onChanged: (v) { setState(() => _invert = v); _updatePreview(); },
           ),
           SwitchListTile(
             title: const Text("Белый фон (иначе черный)"),
