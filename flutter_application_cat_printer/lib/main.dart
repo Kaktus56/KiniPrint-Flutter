@@ -29,6 +29,118 @@ class MyApp extends StatelessWidget {
   }
 }
 
+
+// ==========================================
+// КТОМНЫЙ ВИДЖЕТ
+// ==========================================
+class PreciseSlider extends StatefulWidget {
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final int decimals;
+  final ValueChanged<double> onChanged;
+
+  const PreciseSlider({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    this.decimals = 1,
+    required this.onChanged,
+  });
+
+  @override
+  State<PreciseSlider> createState() => _PreciseSliderState();
+}
+
+class _PreciseSliderState extends State<PreciseSlider> {
+  late TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value.toStringAsFixed(widget.decimals));
+  }
+
+  @override
+  void didUpdateWidget(covariant PreciseSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Если значение изменилось извне (например, сброс), обновляем текст
+    if (widget.value != oldWidget.value && !_controller.text.contains(RegExp(r'[^0-9.,-]'))) {
+      final val = double.tryParse(_controller.text.replaceAll(',', '.'));
+      if (val != widget.value) {
+         _controller.text = widget.value.toStringAsFixed(widget.decimals);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submitText(String text) {
+    final val = double.tryParse(text.replaceAll(',', '.'));
+    if (val != null) {
+      final clamped = val.clamp(widget.min, widget.max);
+      widget.onChanged(clamped);
+      _controller.text = clamped.toStringAsFixed(widget.decimals);
+    } else {
+      _controller.text = widget.value.toStringAsFixed(widget.decimals);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w500)),
+              SizedBox(
+                width: 60,
+                height: 30,
+                child: TextField(
+                  controller: _controller,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: const InputDecoration(
+                    contentPadding: EdgeInsets.only(bottom: 8, right: 4),
+                    isDense: true,
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  onSubmitted: _submitText,
+                  onTapOutside: (event) {
+                    FocusScope.of(context).unfocus();
+                    _submitText(_controller.text);
+                  },
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: widget.value.clamp(widget.min, widget.max),
+            min: widget.min,
+            max: widget.max,
+            onChanged: (v) {
+              widget.onChanged(v);
+              // Обновляем текст, пока двигаем ползунок
+              _controller.text = v.toStringAsFixed(widget.decimals);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 // ==========================================
 // ПОЛЬЗОВАТЕЛЬСКИЙ ИНТЕРФЕЙС
 // ==========================================
@@ -56,6 +168,8 @@ class _MainScreenState extends State<MainScreen> {
   bool _useDithering = false;
 
   bool _isWhiteBackground = true; // true = белый фон, false = черный
+  double _rotation = 0.0; // От -180 до 180
+  double _scale = 1.0; // От 0.1 до 3.0
 
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
@@ -69,6 +183,19 @@ class _MainScreenState extends State<MainScreen> {
       _originalFile = File(file.path);
       _updatePreview(); // Первый вызов без задержки
     }
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _brightness = 1.0;
+      _contrast = 1.0;
+      _threshold = 128;
+      _useDithering = false;
+      _isWhiteBackground = true;
+      _rotation = 0.0;
+      _scale = 1.0;
+    });
+    _schedulePreviewUpdate();
   }
 
   void _schedulePreviewUpdate() {
@@ -88,7 +215,7 @@ class _MainScreenState extends State<MainScreen> {
 
       // Обрабатываем в фоне, чтобы не вешать UI (через compute в будущем, пока просто await)
       final processed = await ImageProcessor.processForPreview(
-        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering, _isWhiteBackground);
+        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering, _isWhiteBackground, _rotation, _scale);
       
       //final packed = await ImageProcessor.getPackedData(processed, _threshold);
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
@@ -171,6 +298,12 @@ class _MainScreenState extends State<MainScreen> {
                       Text("${_printer.batteryLevel}%", style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   )
+                else if (_printer.btState == BluetoothAdapterState.on)
+                  IconButton(
+                    icon: const Icon(Icons.refresh, size: 20), 
+                    onPressed: () => _printer.reconnect(),
+                    tooltip: 'Переподключиться',
+                  )
                 else
                   const Icon(Icons.arrow_forward_ios, size: 16),
               ],
@@ -187,33 +320,47 @@ class _MainScreenState extends State<MainScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text("Настройки изображения", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          SwitchListTile(
-            title: const Text("Белый фон (для PNG)"),
-            value: _isWhiteBackground,
-            onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text("Настройки изображения", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              TextButton.icon(
+                onPressed: _resetFilters,
+                icon: const Icon(Icons.restart_alt, size: 18),
+                label: const Text("Сброс"),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+              )
+            ],
           ),
-          const SizedBox(height: 16),
-          _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }),
-          _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _updatePreview(); }),
-          _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _updatePreview(); }),
+          const SizedBox(height: 8),
+          _buildSlider("Поворот", _rotation, -180, 180, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
+          _buildSlider("Масштаб", _scale, 0.1, 3.0, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
+          _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
+          _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
+          _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
           SwitchListTile(
             title: const Text("Дизеринг (Floyd-Steinberg)"),
             value: _useDithering,
             onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
+          ),
+          SwitchListTile(
+            title: const Text("Белый фон (иначе черный)"),
+            value: _isWhiteBackground,
+            onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSlider(String label, double value, double min, double max, Function(double) onChanged) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text("$label: ${value.toStringAsFixed(1)}"),
-        Slider(value: value, min: min, max: max, onChanged: onChanged),
-      ],
+  Widget _buildSlider(String label, double value, double min, double max, Function(double) onChanged, {int decimals = 1}) {
+    return PreciseSlider(
+      label: label,
+      value: value,
+      min: min,
+      max: max,
+      decimals: decimals,
+      onChanged: onChanged,
     );
   }
 

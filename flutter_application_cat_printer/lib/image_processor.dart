@@ -20,23 +20,57 @@ class ImageProcessor {
   }
 
   static Future<img.Image> processForPreview(
-      img.Image original, double brightness, double contrast, int threshold, bool useDithering, bool isWhiteBg) async {
-    
-    int targetWidth = 384;
-    int targetHeight = (original.height * targetWidth / original.width).round();
-    
-    // Создаем подложку
+      img.Image original, 
+      double brightness, 
+      double contrast, 
+      int threshold, 
+      bool useDithering, 
+      bool isWhiteBg, 
+      double rotation, 
+      double scale) async {
+      
     final int bgColor = isWhiteBg ? 255 : 0;
-    img.Image processed = img.Image(width: targetWidth, height: targetHeight);
-    img.fill(processed, color: img.ColorRgb8(bgColor, bgColor, bgColor));
 
-    // Накладываем измененную картинку поверх фона
-    final resized = img.copyResize(original, width: targetWidth, height: targetHeight);
-    processed = img.compositeImage(processed, resized);
+    img.Image rgbaOriginal = original.convert(numChannels: 4);
+
+    // Поворот
+    img.Image rotated = rgbaOriginal;
+    if (rotation != 0) {
+      rotated = img.copyRotate(rgbaOriginal, angle: rotation);
+    }
+
+    // Масштабирование
+    int targetWidth = (384 * scale).round();
+    int targetHeight = (rotated.height * targetWidth / rotated.width).round();
     
-    processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
-    processed = img.grayscale(processed);
+    img.Image resized = img.copyResize(rotated, width: targetWidth, height: targetHeight);
+    
+    // Обрезаем картинку если она больше 384px.
+    int cropX = 0;
+    int cropWidth = targetWidth;
+    if (targetWidth > 384) {
+      cropX = (targetWidth - 384) ~/ 2;
+      cropWidth = 384;
+    }
+    img.Image cropped = img.copyCrop(resized, x: cropX, y: 0, width: cropWidth, height: targetHeight);
 
+    // Создаем холст 384px и накладываем на него изображение
+    int canvasHeight = targetHeight;
+    img.Image canvas = img.Image(width: 384, height: canvasHeight);
+    // Заливаем фон (белым или черным)
+    img.fill(canvas, color: img.ColorRgb8(bgColor, bgColor, bgColor));
+
+    // Центрируем изображение на холсте (по горизонтали и вертикали)
+    int dx = (384 - cropWidth) ~/ 2;
+    int dy = 0;
+    
+    // Накладываем картинку с учетом прозрачности
+    img.compositeImage(canvas, cropped, dstX: dx, dstY: dy);
+
+    // --- Дальше применяем фильтры к итоговому холсту ---
+    img.Image processed = img.adjustColor(canvas, brightness: brightness, contrast: contrast);
+    processed = img.grayscale(processed);
+    
     if (useDithering) {
       // Используем наш собственный надежный алгоритм
       processed = _floydSteinbergDither(processed);

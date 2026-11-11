@@ -165,6 +165,15 @@ class PrinterManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> reconnect() async {
+    final prefs = await SharedPreferences.getInstance();
+    String? lastId = prefs.getString('last_printer_id');
+    if (lastId != null) {
+      // Просто вызываем нашу функцию автоподключения
+      _tryAutoConnect();
+    }
+  }
+
   void _parsePrinterResponse(List<int> data) {
     if (data.length > 9 && data[2] == 0xA1) {
       int level = data[9];
