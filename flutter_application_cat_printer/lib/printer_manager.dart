@@ -1,0 +1,220 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class PrinterManager extends ChangeNotifier {
+  BluetoothDevice? _device;
+  BluetoothCharacteristic? _char01;
+  BluetoothCharacteristic? _char03;
+  BluetoothAdapterState _btState = BluetoothAdapterState.unknown;
+  int _batteryLevel = -1;
+  bool _isConnected = false;
+  bool _isScanning = false;
+  List<ScanResult> _scanResults = [];
+  Timer? _batteryTimer;
+
+  // Геттеры...
+  BluetoothAdapterState get btState => _btState;
+  int get batteryLevel => _batteryLevel;
+  bool get isConnected => _isConnected;
+  bool get isScanning => _isScanning;
+  List<ScanResult> get scanResults => _scanResults;
+  String get deviceName => _device?.advName ?? _device?.remoteId.str ?? "Неизвестно";
+
+  PrinterManager() { _initBluetooth(); }
+
+  void _initBluetooth() {
+    FlutterBluePlus.adapterState.listen((state) {
+      _btState = state;
+      if (state != BluetoothAdapterState.on) {
+        _isConnected = false;
+        _batteryLevel = -1;
+        _char01 = null;
+        _char03 = null;
+        _device = null;
+      }
+      notifyListeners();
+    });
+  }
+
+  Future<void> startScan() async {
+    if (_btState != BluetoothAdapterState.on) return;
+    
+    _isScanning = true;
+    _scanResults = [];
+    notifyListeners();
+
+    FlutterBluePlus.onScanResults.listen((results) {
+      if (results.isNotEmpty) {
+        _scanResults = results;
+        notifyListeners();
+      }
+    });
+
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
+    _isScanning = false;
+    notifyListeners();
+  }
+
+  Future<bool> connect(BluetoothDevice device) async {
+    try {
+      await FlutterBluePlus.stopScan();
+      await device.connect(license: License.nonprofit, timeout: const Duration(seconds: 10));
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      var services = await device.discoverServices();
+      BluetoothCharacteristic? char02;
+      for (var s in services) {
+        if (s.uuid.toString().toLowerCase().contains('ae30')) {
+          for (var c in s.characteristics) {
+            if (c.uuid.toString().toLowerCase().contains('ae01')) _char01 = c;
+            if (c.uuid.toString().toLowerCase().contains('ae02')) char02 = c;
+            if (c.uuid.toString().toLowerCase().contains('ae03')) _char03 = c;
+          }
+        }
+      }
+
+      if (_char01 == null || _char03 == null) throw Exception('Сервисы не найдены');
+
+      if (char02 != null) {
+        await char02.setNotifyValue(true);
+        char02.onValueReceived.listen(_parsePrinterResponse);
+      }
+
+      // Инициализация MXW01
+      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true); // версия
+      await Future.delayed(const Duration(milliseconds: 20));
+      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true); // интенсивность 93
+      await Future.delayed(const Duration(milliseconds: 20));
+      await _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true); // статус
+
+      _device = device;
+      _isConnected = true;
+
+      // Слушаем состояние подключения
+      device.connectionState.listen((BluetoothConnectionState state) {
+        if (state == BluetoothConnectionState.disconnected) {
+          debugPrint('Принтер отключен.');
+          _isConnected = false;
+          _batteryLevel = -1;
+          _device = null;
+          _batteryTimer?.cancel();
+          notifyListeners();
+        }
+      });
+
+      _batteryTimer?.cancel();
+      _batteryTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (_isConnected && _char01 != null) {
+          _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
+        }
+      });
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_printer_id', device.remoteId.str);
+
+      notifyListeners();
+      return true;
+    } catch (e) {
+      debugPrint('Ошибка подключения: $e');
+      _isConnected = false;
+      _char01 = null;
+      _char03 = null;
+      _device = null;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  void _parsePrinterResponse(List<int> data) {
+    if (data.length > 9 && data[2] == 0xA1) {
+      int level = data[9];
+      if (level >= 0 && level <= 100) {
+        _batteryLevel = level;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> printImageData(List<int> data, int widthBytes) async {
+    if (!_isConnected || _char01 == null || _char03 == null) {
+      debugPrint('Печать отменена: принтер не подключен');
+      return;
+    }
+
+    try {
+      // 1. Инициализация (версия, интенсивность, статус)
+      debugPrint('Инициализация...');
+      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 20));
+      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 20));
+      await _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // 2. Запрос на печать (Print Request, 0xA9)
+      // Передаем высоту (в строках) и ширину (в байтах)
+      int totalRows = data.length ~/ widthBytes;
+      List<int> printRequestPayload = [
+        totalRows & 0xFF, (totalRows >> 8) & 0xFF,
+        widthBytes & 0xFF, (widthBytes >> 8) & 0xFF
+      ];
+      debugPrint('Отправка Print Request (0xA9) для $totalRows строк...');
+      await _char01!.write(_makeCommandSimple(0xA9, printRequestPayload), withoutResponse: true);
+
+      // Ждем подтверждения от принтера (опционально, но повышает стабильность)
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // 3. Отправка данных растра чанками по 480 байт (10 строк)
+      debugPrint('Отправка данных изображения (${data.length} байт)...');
+      for (int i = 0; i < data.length; i += 480) {
+        int end = (i + 480 < data.length) ? i + 480 : data.length;
+        await _char03!.write(data.sublist(i, end), withoutResponse: true);
+        await Future.delayed(const Duration(milliseconds: 15));
+      }
+
+      // 4. Завершение печати (Flush Data, 0xAD)
+      debugPrint('Завершение (0xAD)...');
+      await _char01!.write(_makeCommandSimple(0xAD, [0x00]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      debugPrint('Печать завершена.');
+    } catch (e) {
+      debugPrint('Ошибка во время печати: $e');
+    }
+  }
+
+  Future<void> disconnect() async {
+    _batteryTimer?.cancel();
+    _batteryTimer = null;
+    try {
+      await _device?.disconnect();
+    } catch (_) {}
+    _isConnected = false;
+    _device = null;
+    _char01 = null;
+    _char03 = null;
+    notifyListeners();
+  }
+
+  // Утилиты CRC и сборки команд
+  int _calculateCrc8(List<int> data) {
+    int crc = 0x00;
+    for (int byte in data) {
+      crc ^= byte;
+      for (int i = 0; i < 8; i++) {
+        if ((crc & 0x80) != 0) crc = ((crc << 1) ^ 0x07) & 0xFF;
+        else crc = (crc << 1) & 0xFF;
+      }
+    }
+    return crc;
+  }
+  List<int> _makeCommandWithCrc(int cmd, List<int> payload) {
+    int crc = _calculateCrc8(payload);
+    return [0x22, 0x21, cmd, 0x00, payload.length & 0xFF, (payload.length >> 8) & 0xFF, ...payload, crc, 0xFF];
+  }
+  List<int> _makeCommandSimple(int cmd, List<int> payload) {
+    return [0x22, 0x21, cmd, 0x00, payload.length & 0xFF, (payload.length >> 8) & 0xFF, ...payload, 0x00, 0x00];
+  }
+}

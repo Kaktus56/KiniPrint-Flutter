@@ -1,9 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:image/image.dart' as img;
 
-import 'package:flutter/foundation.dart';
+// Импортируем наши новые модули
+import 'printer_manager.dart';
+import 'image_processor.dart';
 
 void main() {
   runApp(const MyApp());
@@ -11,291 +16,396 @@ void main() {
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Cat Printer Scanner',
+      title: 'Cat Printer',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         useMaterial3: true,
       ),
-      home: const ScanScreen(),
+      home: const MainScreen(),
     );
   }
 }
 
-class ScanScreen extends StatefulWidget {
-  const ScanScreen({super.key});
-
+// ==========================================
+// ПОЛЬЗОВАТЕЛЬСКИЙ ИНТЕРФЕЙС
+// ==========================================
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
   @override
-  State<ScanScreen> createState() => _ScanScreenState();
+  State<MainScreen> createState() => _MainScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen> {
-  List<ScanResult> _scanResults = [];
-  bool _isScanning = false;
-  StreamSubscription<List<ScanResult>>? _scanSubscription;
-  StreamSubscription<BluetoothAdapterState>? _adapterStateSubscription;
-  BluetoothAdapterState _adapterState = BluetoothAdapterState.unknown;
+class _MainScreenState extends State<MainScreen> {
+  final PrinterManager _printer = PrinterManager();
+  final ImagePicker _picker = ImagePicker();
+  
+  File? _originalFile;
+  img.Image? _processedPreview;
+  List<int>? _packedData;
+  
+  bool _isProcessing = false;
+  bool _isPrinting = false;
 
-  @override
-  void initState() {
-    super.initState();
-    // Слушаем состояние Bluetooth-адаптера
-    _adapterStateSubscription = FlutterBluePlus.adapterState.listen((state) {
-      setState(() {
-        _adapterState = state;
-      });
-      if (state == BluetoothAdapterState.on && _isScanning == false && _scanResults.isEmpty) {
-        // Можно автоматически запустить сканирование, если адаптер включен
-        // startScan(); 
-      }
-    });
+  // Настройки фильтров
+  double _brightness = 1.0;
+  double _contrast = 1.0;
+  int _threshold = 128;
+  bool _useDithering = false;
+
+  img.Image? _cachedOriginal;
+  Timer? _previewDebounce;
+
+  Future<void> _pickImage() async {
+    final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
+    if (file != null) {
+      final bytes = await file.readAsBytes();
+      // Декодируем ОДИН раз и кэшируем
+      _cachedOriginal = img.decodeImage(bytes);
+      _originalFile = File(file.path);
+      _updatePreview(); // Первый вызов без задержки
+    }
   }
 
-  @override
-  void dispose() {
-    _scanSubscription?.cancel();
-    _adapterStateSubscription?.cancel();
-    FlutterBluePlus.stopScan();
-    super.dispose();
+  void _schedulePreviewUpdate() {
+    _previewDebounce?.cancel();
+    _previewDebounce = Timer(const Duration(milliseconds: 150), () {
+    _updatePreview();
+  });
   }
 
-  Future<void> startScan() async {
-    if (!(await FlutterBluePlus.isSupported)) {
-      debugPrint("Bluetooth не поддерживается на этом устройстве.");
-      return;
-    }
-    // Не запускаем сканирование, если Bluetooth выключен
-    if (_adapterState != BluetoothAdapterState.on) {
-      _showSnackBar('Пожалуйста, включите Bluetooth.');
-      return;
-    }
+  Future<void> _updatePreview() async {
+    if (_originalFile == null) return;
+    setState(() => _isProcessing = true);
 
-    setState(() {
-      _scanResults = [];
-      _isScanning = true;
-    });
-
-    // Слушаем результаты сканирования
-    _scanSubscription = FlutterBluePlus.onScanResults.listen((results) {
-      if (results.isNotEmpty) {
-        setState(() {
-          _scanResults = results;
-        });
-      }
-    }, onError: (e) {
-      _showSnackBar('Ошибка сканирования: $e');
-    });
-
-    // Запускаем сканирование с таймаутом
     try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 15));
-    } catch (e) {
-      _showSnackBar('Не удалось начать сканирование: $e');
+      final bytes = await _originalFile!.readAsBytes();
+      if (_cachedOriginal == null) return;
+
+      // Обрабатываем в фоне, чтобы не вешать UI (через compute в будущем, пока просто await)
+      final processed = await ImageProcessor.processForPreview(
+        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering);
+      
+      //final packed = await ImageProcessor.getPackedData(processed, _threshold);
+      final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
+
+      setState(() {
+        _processedPreview = processed;
+        _packedData = packed;
+      });
     } finally {
-      // Когда сканирование завершится (по таймауту или вручную), обновим состояние
-      setState(() {
-        _isScanning = false;
-      });
+      setState(() => _isProcessing = false);
     }
   }
 
-    // Вспомогательная функция для расчёта CRC-8 (Dallas/Maxim)
-  int _calculateCrc8(List<int> data) {
-    int crc = 0x00;
-    for (int byte in data) {
-      crc ^= byte;
-      for (int i = 0; i < 8; i++) {
-        if ((crc & 0x80) != 0) {
-          crc = ((crc << 1) ^ 0x07) & 0xFF;
-        } else {
-          crc = (crc << 1) & 0xFF;
+  void _startPrint() async {
+    if (_packedData == null || !_printer.isConnected) return;
+    
+    // Окно подтверждения
+    bool? confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Начать печать?'),
+        content: Text('Будет отправлено ${_packedData!.length ~/ 48} строк.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Печать')),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    setState(() => _isPrinting = true);
+
+    // Используем уже готовые данные, которые были получены при обработке предпросмотра
+    await _printer.printImageData(_packedData!, 48);
+    setState(() => _isPrinting = false);
+    
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Готово!')));
+  }
+
+  // --- Строители UI ---
+
+  Widget _buildBluetoothBar() {
+    return ListenableBuilder(
+      listenable: _printer,
+      builder: (context, child) {
+        Color bgColor = Colors.grey[300]!;
+        Color textColor = Colors.black;
+        IconData icon = Icons.bluetooth_disabled;
+        String status = "Bluetooth выключен";
+        bool showBattery = false;
+        
+        if (_printer.btState == BluetoothAdapterState.on) {
+          if (_printer.isConnected) {
+            bgColor = _printer.batteryLevel < 20 ? Colors.orange[100]! : Colors.green[100]!;
+            icon = Icons.print;
+            status = "Подключен: ${_printer.deviceName}";
+            showBattery = true;
+          } else {
+            bgColor = Colors.blue[100]!;
+            icon = Icons.bluetooth_searching;
+            status = "Bluetooth ON - Выберите принтер";
+          }
         }
-      }
-    }
-    return crc;
+
+        return InkWell(
+          onTap: () => _showDeviceListDialog(),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            color: bgColor,
+            child: Row(
+              children: [
+                Icon(icon, color: _printer.isConnected ? Colors.green[800] : Colors.grey[700]),
+                const SizedBox(width: 12),
+                Expanded(child: Text(status, style: TextStyle(color: textColor, fontWeight: FontWeight.bold))),
+                if (showBattery)
+                  Row(
+                    children: [
+                      Icon(Icons.battery_std, color: _printer.batteryLevel < 20 ? Colors.red : Colors.green[800]),
+                      Text("${_printer.batteryLevel}%", style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  )
+                else
+                  const Icon(Icons.arrow_forward_ios, size: 16),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
-  // Собирает кадр с CRC и завершающим 0xFF
-  List<int> _makeCommandWithCrc(int commandId, List<int> payload) {
-    int crc = _calculateCrc8(payload);
-    int len = payload.length;
-    return [
-      0x22, 0x21, commandId, 0x00,
-      len & 0xFF, (len >> 8) & 0xFF,
-      ...payload,
-      crc, 0xFF,
-    ];
+  Widget _buildFiltersPanel() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text("Настройки изображения", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 16),
+          _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }),
+          _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _updatePreview(); }),
+          _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _updatePreview(); }),
+          SwitchListTile(
+            title: const Text("Дизеринг (Floyd-Steinberg)"),
+            value: _useDithering,
+            onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
+          ),
+        ],
+      ),
+    );
   }
 
-  // Собирает кадр без CRC (с нулями на месте контрольной суммы)
-  List<int> _makeCommandSimple(int commandId, List<int> payload) {
-    int len = payload.length;
-    return [
-      0x22, 0x21, commandId, 0x00,
-      len & 0xFF, (len >> 8) & 0xFF,
-      ...payload,
-      0x00, 0x00,
-    ];
+  Widget _buildSlider(String label, double value, double min, double max, Function(double) onChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("$label: ${value.toStringAsFixed(1)}"),
+        Slider(value: value, min: min, max: max, onChanged: onChanged),
+      ],
+    );
   }
 
-  Future<void> printTestPattern(BluetoothDevice device) async {
-    await FlutterBluePlus.stopScan();
-    debugPrint('Подключение к ${device.remoteId}...');
-
-    try {
-      await device.connect(
-        license: License.nonprofit,
-        timeout: const Duration(seconds: 10),
+  Widget _buildImageArea() {
+    if (_originalFile == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.image, size: 64, color: Colors.grey[400]),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _pickImage,
+              icon: const Icon(Icons.folder_open),
+              label: const Text("Выбрать изображение"),
+            )
+          ],
+        ),
       );
-      debugPrint('Подключено!');
-
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      List<BluetoothService> services = await device.discoverServices();
-      BluetoothService? printerService;
-      for (var s in services) {
-        if (s.uuid.toString().toLowerCase().contains('ae30')) {
-          printerService = s;
-          break;
-        }
-      }
-
-      if (printerService == null) {
-        debugPrint('Сервис ae30 не найден!');
-        return;
-      }
-
-      BluetoothCharacteristic? char01;
-      BluetoothCharacteristic? char02;
-      BluetoothCharacteristic? char03;
-      for (var c in printerService.characteristics) {
-        if (c.uuid.toString().toLowerCase().contains('ae01')) char01 = c;
-        if (c.uuid.toString().toLowerCase().contains('ae02')) char02 = c;
-        if (c.uuid.toString().toLowerCase().contains('ae03')) char03 = c;
-      }
-
-      if (char01 == null || char03 == null) {
-        debugPrint('Не найдены характеристики ae01 или ae03!');
-        return;
-      }
-
-      // Включаем уведомления, чтобы видеть ответы принтера
-      if (char02 != null) {
-        await char02.setNotifyValue(true);
-        char02.onValueReceived.listen((value) {
-          debugPrint('Ответ от принтера: $value');
-        });
-      }
-
-      // --- Последовательность инициализации ---
-      debugPrint('Инициализация (B1, A2, A1)...');
-      // B1: [0x00] (CRC = 0x00)
-      await char01.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
-      await Future.delayed(const Duration(milliseconds: 20));
-
-      // A2: [0x5D] (установка интенсивности, CRC вычисляется)
-      await char01.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true);
-      await Future.delayed(const Duration(milliseconds: 20));
-
-      // A1: [0x00] (запрос статуса)
-      await char01.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
-      await Future.delayed(const Duration(milliseconds: 100)); // Даём принтеру время ответить
-
-      // --- Запрос на печать (A9) ---
-      // Высота = 30 строк (0x1E), ширина = 48 байт (0x30)
-      List<int> printRequestPayload = [0x1E, 0x00, 0x30, 0x00];
-      List<int> cmdA9 = _makeCommandSimple(0xA9, printRequestPayload);
-      debugPrint('Отправка A9 (Print Request): $cmdA9');
-      await char01.write(cmdA9, withoutResponse: true);
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      // --- Отправка данных растра (AE03) ---
-      debugPrint('Отправка данных изображения...');
-      List<int> testImageData = List.filled(48 * 30, 0xFF); // 30 строк чёрного
-
-      // Отправляем кусками по 20 байт, как в рабочем Python-скрипте
-      for (int i = 0; i < testImageData.length; i += 20) {
-        int end = (i + 20 < testImageData.length) ? i + 20 : testImageData.length;
-        List<int> chunk = testImageData.sublist(i, end);
-        await char03.write(chunk, withoutResponse: true);
-        await Future.delayed(const Duration(milliseconds: 10));
-      }
-
-      // --- Завершение печати (AD) ---
-      List<int> cmdAD = _makeCommandSimple(0xAD, [0x00]);
-      debugPrint('Отправка AD (Flush): $cmdAD');
-      await char01.write(cmdAD, withoutResponse: true);
-
-      debugPrint('Данные отправлены. Ждём печати...');
-      await Future.delayed(const Duration(seconds: 5));
-
-      await device.disconnect();
-      debugPrint('Отключено.');
-
-    } catch (e) {
-      debugPrint('Ошибка: $e');
     }
+
+    return Stack(
+      children: [
+        // Показываем предпросмотр (черно-белый)
+        Positioned.fill(
+          child: _isProcessing 
+            ? const Center(child: CircularProgressIndicator())
+            : _processedPreview != null
+              ? Image.memory(
+                  Uint8List.fromList(img.encodePng(_processedPreview!)),
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.none, // Чтобы пиксели были четкими
+                  gaplessPlayback: true,
+                )
+              : const SizedBox(),
+        ),
+        // Кнопка перевыбора
+        Positioned(
+          top: 8, right: 8,
+          child: FloatingActionButton.small(
+            onPressed: _pickImage,
+            child: const Icon(Icons.edit),
+          ),
+        )
+      ],
+    );
   }
 
-  void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+  void _showDeviceListDialog() async {
+    if (_printer.btState != BluetoothAdapterState.on) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Включите Bluetooth!')));
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: _printer,
+          builder: (context, _) {
+            return AlertDialog(
+              title: const Text('Выбор принтера'),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 400,
+                child: Column(
+                  children: [
+                    if (!_printer.isConnected)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: ElevatedButton.icon(
+                          onPressed: _printer.isScanning ? null : () => _printer.startScan(),
+                          icon: _printer.isScanning ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.search),
+                          label: Text(_printer.isScanning ? "Поиск..." : "Сканировать"),
+                        ),
+                      ),
+                    Expanded(
+                      child: _printer.scanResults.isEmpty
+                          ? const Center(child: Text("Нет устройств. Нажмите Сканировать."))
+                          : ListView.builder(
+                              itemCount: _printer.scanResults.length,
+                              itemBuilder: (c, i) {
+                                final res = _printer.scanResults[i];
+                                final name = res.advertisementData.advName.isNotEmpty 
+                                    ? res.advertisementData.advName 
+                                    : "Неизвестно";
+                                final isPrinter = name.toLowerCase().contains('mxw01');
+
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: ListTile(
+                                  leading: Icon(isPrinter ? Icons.print : Icons.devices, 
+                                      color: isPrinter ? Colors.green : Colors.grey),
+                                  title: Text(name),
+                                  subtitle: Text("RSSI: ${res.rssi} dBm"),
+                                  onTap: isPrinter ? () async {
+                                    Navigator.pop(ctx);
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Подключение...')));
+                                    await _printer.connect(res.device);
+                                  } : null,
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
+              ],
+            );
+          }
+        );
+      }
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Поиск принтера'),
-      ),
+      appBar: AppBar(title: const Text('Cat Printer')),
       body: Column(
         children: [
+          _buildBluetoothBar(),
           Expanded(
-            child: _scanResults.isEmpty
-                ? Center(
-                    child: Text(_isScanning
-                        ? 'Сканирование...'
-                        : 'Нажмите "Сканировать", чтобы найти устройства'),
-                  )
-                : ListView.builder(
-                    itemCount: _scanResults.length,
-                    itemBuilder: (context, index) {
-                      final result = _scanResults[index];
-                      final device = result.device;
-                      final name = result.advertisementData.advName.isNotEmpty
-                          ? result.advertisementData.advName
-                          : 'Неизвестное устройство';
-                      final isPrinter = name.toLowerCase().contains('mxw01');
-
-                      return ListTile(
-                        leading: Icon(
-                          isPrinter ? Icons.print : Icons.devices_other,
-                          color: isPrinter ? Colors.green : Colors.grey,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isDesktop = constraints.maxWidth > 800;
+                
+                if (isDesktop) {
+                  // Вид для ПК: Слева картинка, справа настройки
+                  return Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Container(
+                          color: Colors.grey[200],
+                          padding: const EdgeInsets.all(16),
+                          child: _buildImageArea(),
                         ),
-                        title: Text(name),
-                        subtitle: Text('ID: ${device.remoteId.str}'),
-                        trailing: isPrinter ? const Icon(Icons.chevron_right) : null,
-                        // --- САМОЕ ВАЖНОЕ ИЗМЕНЕНИЕ: ДОБАВЛЯЕМ onTap ---
-                        onTap: isPrinter ? () => printTestPattern(device) : null,
-                      );
-                    },
-                  ),
+                      ),
+                      Container(
+                        width: 350,
+                        decoration: BoxDecoration(
+                          border: Border(left: BorderSide(color: Colors.grey[300]!)),
+                          color: Colors.white,
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(child: _buildFiltersPanel()),
+                            Padding(
+                              padding: const EdgeInsets.all(16.0),
+                              child: SizedBox(
+                                width: double.infinity,
+                                height: 50,
+                                child: FilledButton.icon(
+                                  onPressed: (_packedData == null || !_printer.isConnected || _isPrinting) ? null : _startPrint,
+                                  icon: _isPrinting ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.print),
+                                  label: Text(_isPrinting ? "Печать..." : "РАСПЕЧАТАТЬ"),
+                                ),
+                              ),
+                            )
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                } else {
+                  // Вид для телефона: Вертикальный скролл
+                  return SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        Container(
+                          height: 300,
+                          color: Colors.grey[200],
+                          child: _buildImageArea(),
+                        ),
+                        _buildFiltersPanel(),
+                        Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: FilledButton.icon(
+                              onPressed: (_packedData == null || !_printer.isConnected || _isPrinting) ? null : _startPrint,
+                              icon: _isPrinting ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.print),
+                              label: Text(_isPrinting ? "Печать..." : "РАСПЕЧАТАТЬ"),
+                            ),
+                          ),
+                        )
+                      ],
+                    ),
+                  );
+                }
+              },
+            ),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isScanning ? null : startScan,
-        icon: _isScanning
-            ? const SizedBox(
-                width: 20, height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.search),
-        label: Text(_isScanning ? 'Поиск...' : 'Сканировать'),
       ),
     );
   }

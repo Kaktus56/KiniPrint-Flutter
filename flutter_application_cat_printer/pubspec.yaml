@@ -37,6 +37,7 @@ dependencies:
   image: ^4.1.7
   flutter_blue_plus: ^2.3.15
   flutter_blue_plus_windows: ^1.6.3
+  shared_preferences: ^2.2.2
 
 dev_dependencies:
   flutter_test:

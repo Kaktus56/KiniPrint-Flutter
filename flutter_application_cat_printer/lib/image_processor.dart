@@ -1,0 +1,85 @@
+import 'package:image/image.dart' as img;
+
+class ImageProcessor {
+  static Future<List<int>> getPackedData(img.Image image, int threshold) async {
+    List<int> packedBytes = [];
+    for (int y = 0; y < image.height; y++) {
+      for (int x = 0; x < image.width; x += 8) {
+        int byte = 0;
+        for (int bit = 0; bit < 8; bit++) {
+          if (x + bit < image.width) {
+            final pixel = image.getPixel(x + bit, y);
+            // LSB first (как мы выяснили, для этого принтера это работает)
+            if (pixel.r < threshold) byte |= (1 << bit);
+          }
+        }
+        packedBytes.add(byte);
+      }
+    }
+    return packedBytes;
+  }
+
+  static Future<img.Image> processForPreview(
+      img.Image original, double brightness, double contrast, int threshold, bool useDithering) async {
+    
+    int targetWidth = 384;
+    int targetHeight = (original.height * targetWidth / original.width).round();
+    img.Image processed = img.copyResize(original, width: targetWidth, height: targetHeight);
+    
+    processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
+    processed = img.grayscale(processed);
+
+    if (useDithering) {
+      // Используем наш собственный надежный алгоритм
+      processed = _floydSteinbergDither(processed);
+    } else {
+      for (int y = 0; y < processed.height; y++) {
+        for (int x = 0; x < processed.width; x++) {
+          final p = processed.getPixel(x, y);
+          final val = p.r < threshold ? 0 : 255;
+          processed.setPixelRgb(x, y, val, val, val);
+        }
+      }
+    }
+    return processed;
+  }
+
+  // Ручная реализация дизеринга Флойда-Стейнберга
+  static img.Image _floydSteinbergDither(img.Image image) {
+    int w = image.width;
+    int h = image.height;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final p = image.getPixel(x, y);
+        int oldPixel = p.r.toInt();
+        int newPixel = oldPixel < 128 ? 0 : 255;
+        int error = oldPixel - newPixel;
+        
+        image.setPixelRgb(x, y, newPixel, newPixel, newPixel);
+
+        // Распределяем ошибку на соседние пиксели
+        if (x + 1 < w) {
+          final q = image.getPixel(x + 1, y);
+          int val = (q.r + error * 7 / 16).round().clamp(0, 255);
+          image.setPixelRgb(x + 1, y, val, val, val);
+        }
+        if (x - 1 >= 0 && y + 1 < h) {
+          final q = image.getPixel(x - 1, y + 1);
+          int val = (q.r + error * 3 / 16).round().clamp(0, 255);
+          image.setPixelRgb(x - 1, y + 1, val, val, val);
+        }
+        if (y + 1 < h) {
+          final q = image.getPixel(x, y + 1);
+          int val = (q.r + error * 5 / 16).round().clamp(0, 255);
+          image.setPixelRgb(x, y + 1, val, val, val);
+        }
+        if (x + 1 < w && y + 1 < h) {
+          final q = image.getPixel(x + 1, y + 1);
+          int val = (q.r + error * 1 / 16).round().clamp(0, 255);
+          image.setPixelRgb(x + 1, y + 1, val, val, val);
+        }
+      }
+    }
+    return image;
+  }
+}
