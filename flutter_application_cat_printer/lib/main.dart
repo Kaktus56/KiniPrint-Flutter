@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 
 // Импортируем наши новые модули
 import 'printer_manager.dart';
@@ -173,6 +175,10 @@ class _MainScreenState extends State<MainScreen> {
   double _blur = 0.0;
   double _sobel = 0.0;
 
+  int _currentMode = 0; 
+  final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
+  double _fontSize = 24.0;
+
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
 
@@ -185,6 +191,44 @@ class _MainScreenState extends State<MainScreen> {
       _originalFile = File(file.path);
       _updatePreview(); // Первый вызов без задержки
     }
+  }
+
+  Future<img.Image?> _generateTextImage(String text, double fontSize) async {
+    if (text.isEmpty) return null;
+
+    final TextPainter textPainter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: Colors.black, // Текст всегда черный, фон мы сделаем отдельно
+          fontSize: fontSize,
+          fontFamily: 'Roboto', // Стандартный шрифт, можно будет поменять
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+
+    // 1. Вычисляем ширину. Принтер печатает 384px. 
+    // Оставляем отступы по 8px с каждой стороны для красоты.
+    textPainter.layout(maxWidth: 368); 
+
+    // 2. Создаем холст нужного размера (высота зависит от кол-ва строк)
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    
+    // Заливаем фон белым (чтобы наши фильтры потом правильно работали)
+    canvas.drawRect(Rect.fromLTWH(0, 0, 384, textPainter.height + 16), Paint()..color = Colors.white);
+    
+    // Рисуем текст
+    textPainter.paint(canvas, const Offset(8, 8)); // Небольшой отступ сверху и слева
+
+    // 3. Превращаем холст в картинку
+    final picture = recorder.endRecording();
+    final uiImage = await picture.toImage(384, (textPainter.height + 16).toInt());
+    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
+    
+    // 4. Декодируем в формат библиотеки 'image'
+    return img.decodeImage(byteData!.buffer.asUint8List());
   }
 
   void _resetFilters() {
@@ -211,28 +255,32 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Future<void> _updatePreview() async {
-    if (_originalFile == null) return;
+    if (_currentMode == 0 && _originalFile == null) return;
     setState(() => _isProcessing = true);
 
     try {
-      final bytes = await _originalFile!.readAsBytes();
-      if (_cachedOriginal == null) return;
+      img.Image? sourceImage;
 
-      // Обрабатываем в фоне, чтобы не вешать UI (через compute в будущем, пока просто await)
+      if (_currentMode == 0) {
+        // Режим картинки
+        if (_originalFile != null) {
+           final bytes = await _originalFile!.readAsBytes();
+           sourceImage = img.decodeImage(bytes);
+        }
+      } else {
+        // Режим текста
+        sourceImage = await _generateTextImage(_textController.text, _fontSize);
+      }
+
+      if (sourceImage == null) {
+        setState(() => _isProcessing = false);
+        return;
+      }
+
       final processed = await ImageProcessor.processForPreview(
-        _cachedOriginal!, 
-        _brightness, 
-        _contrast, 
-        _threshold, 
-        _useDithering, 
-        _isWhiteBackground, 
-        _rotation, 
-        _scale, 
-        _invert, 
-        _blur, 
-        _sobel);
+        sourceImage, _brightness, _contrast, _threshold, _useDithering, 
+        _isWhiteBackground, _rotation, _scale, _invert, _blur, _sobel);
       
-      //final packed = await ImageProcessor.getPackedData(processed, _threshold);
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
       setState(() {
@@ -347,6 +395,10 @@ class _MainScreenState extends State<MainScreen> {
               )
             ],
           ),
+          
+          if (_currentMode == 1) // Показываем только в текстовом режиме
+            _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
+          
           const SizedBox(height: 8),
           _buildSlider("Поворот", _rotation, -180, 180, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
           _buildSlider("Масштаб", _scale, 0.1, 3.0, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
@@ -386,9 +438,50 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  Widget _buildImageArea() {
+    Widget _buildImageArea() {
+    if (_currentMode == 1) {
+      // === ТЕКСТОВЫЙ РЕЖИМ ===
+      return Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            TextField(
+              controller: _textController,
+              maxLines: null, // Бесконечное количество строк
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'Введите текст для печати...',
+                labelText: 'Текст чека',
+              ),
+              onChanged: (val) => _schedulePreviewUpdate(),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: Container(
+                color: Colors.grey[200],
+                width: double.infinity,
+                child: _isProcessing
+                    ? const Center(child: CircularProgressIndicator())
+                    : _processedPreview != null
+                        ? Image.memory(
+                            Uint8List.fromList(img.encodePng(_processedPreview!)),
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.none,
+                            gaplessPlayback: true,
+                          )
+                        : const Center(child: Text("Введите текст для предпросмотра")),
+              ),
+            )
+          ],
+        ),
+      );
+    }
+
+    // === РЕЖИМ КАРТИНКИ ===
     if (_originalFile == null) {
       return Center(
+        // ... ваш старый код для пустой картинки ...
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -406,7 +499,7 @@ class _MainScreenState extends State<MainScreen> {
 
     return Stack(
       children: [
-        // Показываем предпросмотр (черно-белый)
+        // ... ваш старый код отображения картинки (Positioned.fill) ...
         Positioned.fill(
           child: _isProcessing 
             ? const Center(child: CircularProgressIndicator())
@@ -414,12 +507,12 @@ class _MainScreenState extends State<MainScreen> {
               ? Image.memory(
                   Uint8List.fromList(img.encodePng(_processedPreview!)),
                   fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none, // Чтобы пиксели были четкими
+                  filterQuality: FilterQuality.none,
                   gaplessPlayback: true,
                 )
               : const SizedBox(),
         ),
-        // Кнопка перевыбора
+        // ... кнопка перевыбора ...
         Positioned(
           top: 8, right: 8,
           child: FloatingActionButton.small(
@@ -508,6 +601,25 @@ class _MainScreenState extends State<MainScreen> {
       body: Column(
         children: [
           _buildBluetoothBar(),
+
+          // НОВАЯ ПАНЕЛЬ ВКЛАДОК
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8.0),
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Изображение'), icon: Icon(Icons.image)),
+                ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
+              ],
+              selected: {_currentMode},
+              onSelectionChanged: (Set<int> newSelection) {
+                setState(() {
+                  _currentMode = newSelection.first;
+                });
+                _updatePreview();
+              },
+            ),
+          ),
+
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
