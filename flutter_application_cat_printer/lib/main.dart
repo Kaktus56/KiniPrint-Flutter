@@ -55,6 +55,8 @@ class _MainScreenState extends State<MainScreen> {
   int _threshold = 128;
   bool _useDithering = false;
 
+  bool _isWhiteBackground = true; // true = белый фон, false = черный
+
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
 
@@ -86,7 +88,7 @@ class _MainScreenState extends State<MainScreen> {
 
       // Обрабатываем в фоне, чтобы не вешать UI (через compute в будущем, пока просто await)
       final processed = await ImageProcessor.processForPreview(
-        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering);
+        _cachedOriginal!, _brightness, _contrast, _threshold, _useDithering, _isWhiteBackground);
       
       //final packed = await ImageProcessor.getPackedData(processed, _threshold);
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
@@ -138,7 +140,7 @@ class _MainScreenState extends State<MainScreen> {
         IconData icon = Icons.bluetooth_disabled;
         String status = "Bluetooth выключен";
         bool showBattery = false;
-        
+
         if (_printer.btState == BluetoothAdapterState.on) {
           if (_printer.isConnected) {
             bgColor = _printer.batteryLevel < 20 ? Colors.orange[100]! : Colors.green[100]!;
@@ -186,6 +188,11 @@ class _MainScreenState extends State<MainScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text("Настройки изображения", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          SwitchListTile(
+            title: const Text("Белый фон (для PNG)"),
+            value: _isWhiteBackground,
+            onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
+          ),
           const SizedBox(height: 16),
           _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }),
           _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _updatePreview(); }),

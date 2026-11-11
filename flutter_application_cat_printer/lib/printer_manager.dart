@@ -22,6 +22,8 @@ class PrinterManager extends ChangeNotifier {
   List<ScanResult> get scanResults => _scanResults;
   String get deviceName => _device?.advName ?? _device?.remoteId.str ?? "Неизвестно";
 
+  bool _isAutoConnecting = false;
+
   PrinterManager() { _initBluetooth(); }
 
   void _initBluetooth() {
@@ -33,6 +35,9 @@ class PrinterManager extends ChangeNotifier {
         _char01 = null;
         _char03 = null;
         _device = null;
+      } else {
+      // Если Bluetooth включился, пробуем автоподключение
+      _tryAutoConnect();
       }
       notifyListeners();
     });
@@ -113,6 +118,7 @@ class PrinterManager extends ChangeNotifier {
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('last_printer_id', device.remoteId.str);
+      await prefs.setString('last_printer_name', device.advName);
 
       notifyListeners();
       return true;
@@ -125,6 +131,38 @@ class PrinterManager extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> _tryAutoConnect() async {
+    final prefs = await SharedPreferences.getInstance();
+    String? lastId = prefs.getString('last_printer_id');
+    
+    if (lastId == null) return; // Если мы еще ничего не подключали, выходим
+
+    debugPrint('Попытка автоподключения к $lastId...');
+    
+    // Делаем короткое сканирование (5 секунд), чтобы найти этот ID
+    _isScanning = true;
+    notifyListeners();
+
+    FlutterBluePlus.onScanResults.listen((results) async {
+      for (var r in results) {
+        if (r.device.remoteId.str == lastId) {
+          debugPrint('Нашли наш принтер! Подключаемся...');
+          await FlutterBluePlus.stopScan();
+          _isScanning = false;
+          notifyListeners();
+          
+          // Вызываем наш обычный метод connect
+          await connect(r.device);
+          return;
+        }
+      }
+    });
+
+    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 5));
+    _isScanning = false;
+    notifyListeners();
   }
 
   void _parsePrinterResponse(List<int> data) {

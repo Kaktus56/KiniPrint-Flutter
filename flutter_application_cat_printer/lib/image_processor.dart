@@ -20,11 +20,19 @@ class ImageProcessor {
   }
 
   static Future<img.Image> processForPreview(
-      img.Image original, double brightness, double contrast, int threshold, bool useDithering) async {
+      img.Image original, double brightness, double contrast, int threshold, bool useDithering, bool isWhiteBg) async {
     
     int targetWidth = 384;
     int targetHeight = (original.height * targetWidth / original.width).round();
-    img.Image processed = img.copyResize(original, width: targetWidth, height: targetHeight);
+    
+    // Создаем подложку
+    final int bgColor = isWhiteBg ? 255 : 0;
+    img.Image processed = img.Image(width: targetWidth, height: targetHeight);
+    img.fill(processed, color: img.ColorRgb8(bgColor, bgColor, bgColor));
+
+    // Накладываем измененную картинку поверх фона
+    final resized = img.copyResize(original, width: targetWidth, height: targetHeight);
+    processed = img.compositeImage(processed, resized);
     
     processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
     processed = img.grayscale(processed);
