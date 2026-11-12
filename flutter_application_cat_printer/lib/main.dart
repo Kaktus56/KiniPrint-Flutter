@@ -178,6 +178,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   double _blur = 0.0;
   double _sobel = 0.0;
 
+  TextAlign _textAlign = TextAlign.left;
+  bool _isTransformEnabled = true;
+  bool _isFiltersEnabled = true;
+  bool _isBinarizeEnabled = true;
+  
   int _currentMode = 0; 
   final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
   double _fontSize = 24.0;
@@ -305,7 +310,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         sourceImage = _cachedOriginal;  
       } else {
         // Режим текста
-        sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize);
+        sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize, _textAlign);
       }
 
       if (sourceImage == null) {
@@ -314,8 +319,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       }
       
       final processed = await ImageProcessor.processForPreview(
-        sourceImage, _brightness, _contrast, _threshold, _useDithering, 
-        _isWhiteBackground, _rotation, _scale, _invert, _blur, _sobel);
+        sourceImage,
+        _isFiltersEnabled ? _brightness : 1.0, 
+        _isFiltersEnabled ? _contrast : 1.0, 
+        _isBinarizeEnabled ? _threshold : 128, 
+        _isBinarizeEnabled ? _useDithering : false, 
+        _isWhiteBackground, 
+        _isTransformEnabled ? _rotation : 0.0, 
+        _isTransformEnabled ? _scale : 1.0, 
+        _isFiltersEnabled ? _invert : false, 
+        _isFiltersEnabled ? _blur : 0.0, 
+        _isFiltersEnabled ? _sobel : 0.0
+        );
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
       final uiImage = await ImageProcessor.toUiImage(processed);
@@ -427,48 +442,94 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   Widget _buildFiltersPanel() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // Если текстовый режим, показываем настройки текста
+          if (_currentMode == 1)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  children: [
+                    SegmentedButton<TextAlign>(
+                      segments: const [
+                        ButtonSegment(value: TextAlign.left, icon: Icon(Icons.format_align_left)),
+                        ButtonSegment(value: TextAlign.center, icon: Icon(Icons.format_align_center)),
+                        ButtonSegment(value: TextAlign.right, icon: Icon(Icons.format_align_right)),
+                      ],
+                      selected: {_textAlign},
+                      onSelectionChanged: (Set<TextAlign> newSelection) {
+                        setState(() => _textAlign = newSelection.first);
+                        _updatePreview();
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    ElevatedButton.icon(
+                      onPressed: () {
+                        _textController.text += "\n--------------------------------\n";
+                        _updatePreview();
+                      },
+                      icon: const Icon(Icons.horizontal_rule),
+                      label: const Text("Добавить разделитель"),
+                    ),
+                    _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
+                  ],
+                ),
+              ),
+            ),
+
+          // СЕКЦИЯ: Трансформация
+          ExpandableSection(
+            title: "Трансформация",
+            isEnabled: _isTransformEnabled,
+            onToggle: (v) { setState(() => _isTransformEnabled = v); _updatePreview(); },
+            onReset: () { setState(() { _rotation = 0.0; _scale = 1.0; }); _updatePreview(); },
             children: [
-              const Text("Настройки изображения", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              TextButton.icon(
-                onPressed: _resetFilters,
-                icon: const Icon(Icons.restart_alt, size: 18),
-                label: const Text("Сброс"),
-                style: TextButton.styleFrom(foregroundColor: Colors.red),
-              )
+              _buildSlider("Поворот", _rotation, -180, 180, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
+              _buildSlider("Масштаб", _scale, 0.1, 3.0, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
             ],
           ),
-          
-          if (_currentMode == 1) // Показываем только в текстовом режиме
-            _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
-          
-          const SizedBox(height: 8),
-          _buildSlider("Поворот", _rotation, -180, 180, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
-          _buildSlider("Масштаб", _scale, 0.1, 3.0, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
-          _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
-          _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
-          _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
-          _buildSlider("Размытие", _blur, 0.0, 5.0, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
-          _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
-          SwitchListTile(
-            title: const Text("Дизеринг (Floyd-Steinberg)"),
-            value: _useDithering,
-            onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
+
+          // СЕКЦИЯ: Фильтры и Цвет
+          ExpandableSection(
+            title: "Цвет и Фильтры",
+            isEnabled: _isFiltersEnabled,
+            onToggle: (v) { setState(() => _isFiltersEnabled = v); _updatePreview(); },
+            onReset: () { setState(() { _brightness = 1.0; _contrast = 1.0; _blur = 0.0; _sobel = 0.0; _invert = false; }); _updatePreview(); },
+            children: [
+              _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Размытие", _blur, 0.0, 5.0, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
+              _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
+              SwitchListTile(
+                title: const Text("Инверсия цветов"),
+                value: _invert,
+                onChanged: (v) { setState(() => _invert = v); _updatePreview(); },
+              ),
+              SwitchListTile(
+                title: const Text("Белый фон (для PNG)"),
+                value: _isWhiteBackground,
+                onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
+              ),
+            ],
           ),
-          SwitchListTile(
-            title: const Text("Инверсия цветов"),
-            value: _invert,
-            onChanged: (v) { setState(() => _invert = v); _updatePreview(); },
-          ),
-          SwitchListTile(
-            title: const Text("Белый фон (иначе черный)"),
-            value: _isWhiteBackground,
-            onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
+
+          // СЕКЦИЯ: Бинаризация (Порог и Дизеринг)
+          ExpandableSection(
+            title: "Бинаризация (Печать)",
+            isEnabled: _isBinarizeEnabled,
+            onToggle: (v) { setState(() => _isBinarizeEnabled = v); _updatePreview(); },
+            onReset: () { setState(() { _threshold = 128; _useDithering = false; }); _updatePreview(); },
+            children: [
+              _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
+              SwitchListTile(
+                title: const Text("Дизеринг (Floyd-Steinberg)"),
+                value: _useDithering,
+                onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
+              ),
+            ],
           ),
         ],
       ),
@@ -661,7 +722,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                     Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth > 800;
+                final isDesktop = constraints.maxWidth > 600; 
                 
                 if (isDesktop) {
                   // Вид для ПК: Слева картинка, справа настройки

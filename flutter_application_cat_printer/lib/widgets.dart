@@ -15,10 +15,82 @@ class PixelImageWidget extends StatelessWidget {
   }
 }
 
+class ExpandableSection extends StatefulWidget {
+  final String title;
+  final bool isEnabled;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onReset;
+  final List<Widget> children;
+
+  const ExpandableSection({
+    super.key,
+    required this.title,
+    required this.isEnabled,
+    required this.onToggle,
+    required this.onReset,
+    required this.children,
+  });
+
+  @override
+  State<ExpandableSection> createState() => _ExpandableSectionState();
+}
+
+class _ExpandableSectionState extends State<ExpandableSection> {
+  bool _isExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 8.0),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          // Заголовок секции
+          InkWell(
+            onTap: () => setState(() => _isExpanded = !_isExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              child: Row(
+                children: [
+                  // Тумблер включения всей секции
+                  Switch(
+                    value: widget.isEnabled,
+                    onChanged: widget.onToggle,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
+                  ),
+                  // Кнопка сброса
+                  IconButton(
+                    icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
+                    onPressed: widget.onReset,
+                    tooltip: 'Сбросить',
+                  ),
+                  // Стрелочка вверх/вниз
+                  Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+          // Содержимое секции (ползунки)
+          if (_isExpanded && widget.isEnabled)
+            Padding(
+              padding: const EdgeInsets.only(left: 16.0, right: 16.0, bottom: 16.0),
+              child: Column(children: widget.children),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class PixelImagePainter extends CustomPainter {
   final ui.Image image;
   PixelImagePainter(this.image);
-
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -43,6 +115,9 @@ class PixelImagePainter extends CustomPainter {
     }
     canvas.drawImageRect(image, src, dst, paint);
   }
+  
+
+  
 
   @override
   bool shouldRepaint(covariant PixelImagePainter oldDelegate) {

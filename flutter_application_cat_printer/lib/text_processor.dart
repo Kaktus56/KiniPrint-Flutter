@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 
 class TextProcessor {
-  static Future<img.Image?> generateFromText(String text, double fontSize) async {
+  static Future<img.Image?> generateFromText(String text, double fontSize, TextAlign align) async {
     if (text.isEmpty) return null;
 
     final TextPainter textPainter = TextPainter(
@@ -15,6 +15,7 @@ class TextProcessor {
           fontFamily: 'Roboto', // Стандартный шрифт
         ),
       ),
+      textAlign: align,
       textDirection: TextDirection.ltr,
     );
 
