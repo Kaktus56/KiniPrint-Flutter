@@ -13,6 +13,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'printer_manager.dart';
 import 'image_processor.dart';
 import 'text_processor.dart';
+import 'widgets.dart';
 
 void main() {
   runApp(const MyApp());
@@ -154,12 +155,12 @@ class MainScreen extends StatefulWidget {
   State<MainScreen> createState() => _MainScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final PrinterManager _printer = PrinterManager();
   final ImagePicker _picker = ImagePicker();
   
   File? _originalFile;
-  img.Image? _processedPreview;
+  ui.Image? _previewImage;
   List<int>? _packedData;
   
   bool _isProcessing = false;
@@ -190,8 +191,11 @@ class _MainScreenState extends State<MainScreen> {
       final bytes = await file.readAsBytes();
       // Декодируем ОДИН раз и кэшируем
       _cachedOriginal = img.decodeImage(bytes);
-      _originalFile = File(file.path);
-      _updatePreview(); // Первый вызов без задержки
+      if (!mounted) return;
+      setState(() {
+        _originalFile = File(file.path);
+      });
+      _updatePreview();
     }
   }
   
@@ -214,8 +218,30 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _requestPermissions();
-    _retrieveLostData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _retrieveLostData();
+    });
+    //_retrieveLostData();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this); // <-- ОТКЛЮЧАЕМ ПРИ ЗАКРЫТИИ
+    _previewDebounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Когда приложение возвращается на экран, принудительно обновляем UI
+    if (state == AppLifecycleState.resumed) {
+      debugPrint("App resumed, refreshing UI...");
+      if (mounted && _cachedOriginal != null && _currentMode == 0) {
+        _updatePreview(); // Принудительный пересчет и перерисовка
+      }
+    }
   }
 
   Future<void> _requestPermissions() async {
@@ -224,7 +250,7 @@ class _MainScreenState extends State<MainScreen> {
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
       Permission.location,
-      Permission.storage, // Может понадобиться для image_picker на Android 11
+      //Permission.storage, // Может понадобиться для image_picker на Android 11
     ].request();
 
     // Можно вывести результат в консоль для отладки
@@ -242,9 +268,16 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _retrieveLostData() async {
     final LostDataResponse response = await ImagePicker().retrieveLostData();
     if (response.isEmpty) return;
+    
     if (response.file != null) {
+      debugPrint('Восстановлено потерянное фото: ${response.file!.path}');
+      final bytes = await response.file!.readAsBytes();
+      _cachedOriginal = img.decodeImage(bytes);
+
+      if (!mounted) return;
       setState(() {
         _originalFile = File(response.file!.path);
+        _currentMode = 0;
       });
       _updatePreview();
     }
@@ -259,39 +292,43 @@ class _MainScreenState extends State<MainScreen> {
   
   Future<void> _updatePreview() async {
     if (_currentMode == 0 && _originalFile == null) return;
+    
+    // Проверка mounted важна при работе с асинхронными вызовами
+    if (!mounted) return;
     setState(() => _isProcessing = true);
 
     try {
       img.Image? sourceImage;
 
       if (_currentMode == 0) {
-        // Режим картинки
-        if (_originalFile != null) {
-           final bytes = await _originalFile!.readAsBytes();
-           sourceImage = img.decodeImage(bytes);
-        }
+        // Режим картинки  
+        sourceImage = _cachedOriginal;  
       } else {
         // Режим текста
         sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize);
       }
 
       if (sourceImage == null) {
-        setState(() => _isProcessing = false);
+        if (mounted) setState(() => _isProcessing = false);
         return;
       }
-
+      
       final processed = await ImageProcessor.processForPreview(
         sourceImage, _brightness, _contrast, _threshold, _useDithering, 
         _isWhiteBackground, _rotation, _scale, _invert, _blur, _sobel);
-      
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
-      setState(() {
-        _processedPreview = processed;
-        _packedData = packed;
-      });
+      final uiImage = await ImageProcessor.toUiImage(processed);
+
+      if (mounted) {
+        setState(() {
+          _previewImage = uiImage; // <-- Теперь храним ui.Image
+          _packedData = packed;
+        });
+      }
+
     } finally {
-      setState(() => _isProcessing = false);
+      if (mounted) setState(() => _isProcessing = false);
     }
   }
 
@@ -474,13 +511,8 @@ class _MainScreenState extends State<MainScreen> {
                 width: double.infinity,
                 child: _isProcessing
                     ? const Center(child: CircularProgressIndicator())
-                    : _processedPreview != null
-                        ? Image.memory(
-                            Uint8List.fromList(img.encodePng(_processedPreview!)),
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.none,
-                            gaplessPlayback: true,
-                          )
+                    : _previewImage != null
+                        ? PixelImageWidget(image: _previewImage)
                         : const Center(child: Text("Введите текст для предпросмотра")),
               ),
             )
@@ -490,7 +522,7 @@ class _MainScreenState extends State<MainScreen> {
     }
 
     // === РЕЖИМ КАРТИНКИ ===
-    if (_originalFile == null) {
+    if (_cachedOriginal == null) {
       return Center(
         // ... ваш старый код для пустой картинки ...
         child: Column(
@@ -514,13 +546,8 @@ class _MainScreenState extends State<MainScreen> {
         Positioned.fill(
           child: _isProcessing 
             ? const Center(child: CircularProgressIndicator())
-            : _processedPreview != null
-              ? Image.memory(
-                  Uint8List.fromList(img.encodePng(_processedPreview!)),
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.none,
-                  gaplessPlayback: true,
-                )
+            : _previewImage != null
+              ? PixelImageWidget(image: _previewImage)
               : const SizedBox(),
         ),
         // ... кнопка перевыбора ...

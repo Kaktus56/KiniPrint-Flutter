@@ -1,4 +1,6 @@
 import 'package:image/image.dart' as img;
+import 'dart:async';
+import 'dart:ui' as ui;
 
 class ImageProcessor {
   static Future<List<int>> getPackedData(img.Image image, int threshold) async {
@@ -164,4 +166,19 @@ class ImageProcessor {
     }
     return image;
   }
+
+  static Future<ui.Image> toUiImage(img.Image image) {
+    final completer = Completer<ui.Image>();
+    // Берем сырые RGBA пиксели и отдаем движку Flutter
+    final bytes = image.getBytes(order: img.ChannelOrder.rgba);
+    ui.decodeImageFromPixels(
+      bytes,
+      image.width,
+      image.height,
+      ui.PixelFormat.rgba8888,
+      completer.complete,
+    );
+    return completer.future;
+  }
+
 }
