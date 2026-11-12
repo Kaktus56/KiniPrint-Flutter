@@ -14,6 +14,9 @@ class PrinterManager extends ChangeNotifier {
   List<ScanResult> _scanResults = [];
   Timer? _batteryTimer;
 
+  double _printProgress = 0.0;
+  double get printProgress => _printProgress;
+
   // Геттеры...
   BluetoothAdapterState get btState => _btState;
   int get batteryLevel => _batteryLevel;
@@ -218,6 +221,11 @@ class PrinterManager extends ChangeNotifier {
       for (int i = 0; i < data.length; i += 480) {
         int end = (i + 480 < data.length) ? i + 480 : data.length;
         await _char03!.write(data.sublist(i, end), withoutResponse: true);
+
+        // ОБНОВЛЯЕМ ПРОГРЕСС
+        _printProgress = end / data.length;
+        notifyListeners(); 
+
         await Future.delayed(const Duration(milliseconds: 15));
       }
 
@@ -227,6 +235,10 @@ class PrinterManager extends ChangeNotifier {
       await Future.delayed(const Duration(milliseconds: 500));
 
       debugPrint('Печать завершена.');
+
+      _printProgress = 0.0;
+      notifyListeners();
+    
     } catch (e) {
       debugPrint('Ошибка во время печати: $e');
     }

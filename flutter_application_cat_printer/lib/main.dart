@@ -7,10 +7,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 // Импортируем наши новые модули
 import 'printer_manager.dart';
 import 'image_processor.dart';
+import 'text_processor.dart';
 
 void main() {
   runApp(const MyApp());
@@ -192,45 +194,7 @@ class _MainScreenState extends State<MainScreen> {
       _updatePreview(); // Первый вызов без задержки
     }
   }
-
-  Future<img.Image?> _generateTextImage(String text, double fontSize) async {
-    if (text.isEmpty) return null;
-
-    final TextPainter textPainter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: Colors.black, // Текст всегда черный, фон мы сделаем отдельно
-          fontSize: fontSize,
-          fontFamily: 'Roboto', // Стандартный шрифт, можно будет поменять
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    );
-
-    // 1. Вычисляем ширину. Принтер печатает 384px. 
-    // Оставляем отступы по 8px с каждой стороны для красоты.
-    textPainter.layout(maxWidth: 368); 
-
-    // 2. Создаем холст нужного размера (высота зависит от кол-ва строк)
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    
-    // Заливаем фон белым (чтобы наши фильтры потом правильно работали)
-    canvas.drawRect(Rect.fromLTWH(0, 0, 384, textPainter.height + 16), Paint()..color = Colors.white);
-    
-    // Рисуем текст
-    textPainter.paint(canvas, const Offset(8, 8)); // Небольшой отступ сверху и слева
-
-    // 3. Превращаем холст в картинку
-    final picture = recorder.endRecording();
-    final uiImage = await picture.toImage(384, (textPainter.height + 16).toInt());
-    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
-    
-    // 4. Декодируем в формат библиотеки 'image'
-    return img.decodeImage(byteData!.buffer.asUint8List());
-  }
-
+  
   void _resetFilters() {
     setState(() {
       _brightness = 1.0;
@@ -247,13 +211,52 @@ class _MainScreenState extends State<MainScreen> {
     _schedulePreviewUpdate();
   }
 
+  @override
+  void initState() {
+    super.initState();
+    _requestPermissions();
+    _retrieveLostData();
+  }
+
+  Future<void> _requestPermissions() async {
+    // Запрашиваем разрешения для Bluetooth и геолокации
+    Map<Permission, PermissionStatus> statuses = await [
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.location,
+      Permission.storage, // Может понадобиться для image_picker на Android 11
+    ].request();
+
+    // Можно вывести результат в консоль для отладки
+    statuses.forEach((permission, status) {
+      debugPrint('$permission: $status');
+    });
+
+    // Если разрешения не даны, можно показать пользователю сообщение
+    if (statuses[Permission.location]?.isDenied ?? true) {
+      // Пользователь отказал в доступе к геолокации
+      // Это критично для сканирования Bluetooth
+    }
+  }
+
+  Future<void> _retrieveLostData() async {
+    final LostDataResponse response = await ImagePicker().retrieveLostData();
+    if (response.isEmpty) return;
+    if (response.file != null) {
+      setState(() {
+        _originalFile = File(response.file!.path);
+      });
+      _updatePreview();
+    }
+  }
+
   void _schedulePreviewUpdate() {
     _previewDebounce?.cancel();
     _previewDebounce = Timer(const Duration(milliseconds: 150), () {
     _updatePreview();
   });
   }
-
+  
   Future<void> _updatePreview() async {
     if (_currentMode == 0 && _originalFile == null) return;
     setState(() => _isProcessing = true);
@@ -269,7 +272,7 @@ class _MainScreenState extends State<MainScreen> {
         }
       } else {
         // Режим текста
-        sourceImage = await _generateTextImage(_textController.text, _fontSize);
+        sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize);
       }
 
       if (sourceImage == null) {
@@ -310,13 +313,21 @@ class _MainScreenState extends State<MainScreen> {
 
     if (confirm != true) return;
 
-    setState(() => _isPrinting = true);
+    setState(() {
+      _isPrinting = true; // Сбрасываем перед началом
+    });
 
     // Используем уже готовые данные, которые были получены при обработке предпросмотра
-    await _printer.printImageData(_packedData!, 48);
-    setState(() => _isPrinting = false);
+    await _printer.printImageData(
+      _packedData!, 
+      48,
+    );
+
+    setState(() {
+      _isPrinting = false;
+    });
     
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Готово!')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Печать завершена!')));
   }
 
   // --- Строители UI ---
@@ -620,7 +631,7 @@ class _MainScreenState extends State<MainScreen> {
             ),
           ),
 
-          Expanded(
+                    Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isDesktop = constraints.maxWidth > 800;
@@ -634,7 +645,7 @@ class _MainScreenState extends State<MainScreen> {
                         child: Container(
                           color: Colors.grey[200],
                           padding: const EdgeInsets.all(16),
-                          child: _buildImageArea(),
+                          child: _buildImageArea(), // <-- ВЕРНУЛИ КАРТИНКУ
                         ),
                       ),
                       Container(
@@ -645,17 +656,33 @@ class _MainScreenState extends State<MainScreen> {
                         ),
                         child: Column(
                           children: [
-                            Expanded(child: _buildFiltersPanel()),
+                            Expanded(child: _buildFiltersPanel()), // <-- ВЕРНУЛИ ФИЛЬТРЫ
+                            
+                            // Блок кнопки печати и прогресс-бара
                             Padding(
                               padding: const EdgeInsets.all(16.0),
-                              child: SizedBox(
-                                width: double.infinity,
-                                height: 50,
-                                child: FilledButton.icon(
-                                  onPressed: (_packedData == null || !_printer.isConnected || _isPrinting) ? null : _startPrint,
-                                  icon: _isPrinting ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.print),
-                                  label: Text(_isPrinting ? "Печать..." : "РАСПЕЧАТАТЬ"),
-                                ),
+                              child: ListenableBuilder(
+                                listenable: _printer,
+                                builder: (context, _) {
+                                  if (_printer.printProgress > 0) {
+                                    return Column(
+                                      children: [
+                                        LinearProgressIndicator(value: _printer.printProgress),
+                                        const SizedBox(height: 8),
+                                        Text("Печать: ${(_printer.printProgress * 100).toInt()}%", style: const TextStyle(fontWeight: FontWeight.bold)),
+                                      ],
+                                    );
+                                  }
+                                  return SizedBox(
+                                    width: double.infinity,
+                                    height: 50,
+                                    child: FilledButton.icon(
+                                      onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
+                                      icon: const Icon(Icons.print),
+                                      label: const Text("РАСПЕЧАТАТЬ"),
+                                    ),
+                                  );
+                                },
                               ),
                             )
                           ],
@@ -671,19 +698,35 @@ class _MainScreenState extends State<MainScreen> {
                         Container(
                           height: 300,
                           color: Colors.grey[200],
-                          child: _buildImageArea(),
+                          child: _buildImageArea(), // <-- ВЕРНУЛИ КАРТИНКУ
                         ),
-                        _buildFiltersPanel(),
+                        
+                        _buildFiltersPanel(), // <-- ВЕРНУЛИ ФИЛЬТРЫ
+                        
                         Padding(
                           padding: const EdgeInsets.all(16.0),
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: FilledButton.icon(
-                              onPressed: (_packedData == null || !_printer.isConnected || _isPrinting) ? null : _startPrint,
-                              icon: _isPrinting ? const CircularProgressIndicator(color: Colors.white) : const Icon(Icons.print),
-                              label: Text(_isPrinting ? "Печать..." : "РАСПЕЧАТАТЬ"),
-                            ),
+                          child: ListenableBuilder(
+                            listenable: _printer,
+                            builder: (context, _) {
+                              if (_printer.printProgress > 0) {
+                                return Column(
+                                  children: [
+                                    LinearProgressIndicator(value: _printer.printProgress),
+                                    const SizedBox(height: 8),
+                                    Text("Печать: ${(_printer.printProgress * 100).toInt()}%", style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  ],
+                                );
+                              }
+                              return SizedBox(
+                                width: double.infinity,
+                                height: 50,
+                                child: FilledButton.icon(
+                                  onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
+                                  icon: const Icon(Icons.print),
+                                  label: const Text("РАСПЕЧАТАТЬ"),
+                                ),
+                              );
+                            },
                           ),
                         )
                       ],
