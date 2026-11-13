@@ -36,38 +36,37 @@ class ImageProcessor {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
-    // Поворот
-    img.Image rotated = rgbaOriginal;
+    // --- ВЫЧИСЛЯЕМ БАЗОВЫЙ МАСШТАБ ---
+    // Нам нужно сжать картинку так, чтобы при scale = 1.0 она влезала в 384 пикселя.
+    double baseScale = 384.0 / rgbaOriginal.width;
+    // Если картинка изначально маленькая (например, текст 384px), мы её НЕ растягиваем.
+    if (baseScale > 1.0) baseScale = 1.0; 
+
+     // Итоговый размер
+    int targetWidth = (rgbaOriginal.width * baseScale * scale).round();
+    int targetHeight = (rgbaOriginal.height * baseScale * scale).round();
+
+    // --- МАСШТАБИРУЕМ ---
+    img.Image resized = img.copyResize(rgbaOriginal, width: targetWidth, height: targetHeight);
+
+
+    // --- ПОВОРАЧИВАЕМ ---
+    img.Image rotated = resized;
     if (rotation != 0) {
-      rotated = img.copyRotate(rgbaOriginal, angle: rotation);
+      rotated = img.copyRotate(resized, angle: rotation);
     }
 
-    // Масштабирование
-    int targetWidth = (384 * scale).round();
-    int targetHeight = (rotated.height * targetWidth / rotated.width).round();
-    img.Image resized = img.copyResize(rotated, width: targetWidth, height: targetHeight);
+    // --- ПРИМЕНЯЕМ ФИЛЬТРЫ К ХОЛСТУ (до наложения) ---
+    img.Image processed = rotated;
     
-    // Обрезаем картинку если она больше 384px.
-    int cropX = 0;
-    int cropWidth = targetWidth;
-    if (targetWidth > 384) {
-      cropX = (targetWidth - 384) ~/ 2;
-      cropWidth = 384;
-    }
-    img.Image cropped = img.copyCrop(resized, x: cropX, y: 0, width: cropWidth, height: targetHeight);
-
-    // --- ПРИМЕНЯЕМ ФИЛЬТРЫ К САМОЙ КАРТИНКЕ (до наложения на фон) ---
-    img.Image processed = cropped;
-    
-    // Инверсия (до яркости и контраста)
+    // Инверсия
     if (invert) {
       processed = img.invert(processed);
     }
-    
     // Яркость и Контраст
     processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
-    
-    // Размытие (Gaussian Blur)
+
+    // Размытие
     if (blurRadius > 0.1) {
       processed = img.gaussianBlur(processed, radius: blurRadius.toInt());
     }  
@@ -92,29 +91,36 @@ class ImageProcessor {
       }
     }
 
-    // Создаем холст 384px и накладываем на него изображение
+    // --- СОЗДАЕМ ХОЛСТ И ЦЕНТРИРУЕМ ---
     final int bgColor = isWhiteBg ? 255 : 0;
 
-    int canvasHeight = targetHeight;
+    // Высота холста равна высоте повернутой картинки. Ширина всегда 384.
+    int canvasHeight = processed.height; 
     img.Image canvas = img.Image(width: 384, height: canvasHeight);
-    // Заливаем фон (белым или черным)
     img.fill(canvas, color: img.ColorRgb8(bgColor, bgColor, bgColor));
 
-    // Центрируем изображение на холсте (по горизонтали и вертикали)
-    int dx = (384 - cropWidth) ~/ 2;
-    int dy = 0;
-        // Накладываем картинку с учетом прозрачности
-    img.compositeImage(canvas, processed, dstX: dx, dstY: dy);
-    
-    // --- ФИНАЛЬНАЯ ОБРАБОТКА ХОЛСТА ---
-    img.Image finalProcessed = canvas;
+    int dx = 0;
+    img.Image finalImage = processed;
 
-    // В оттенки серого
-    finalProcessed = img.grayscale(finalProcessed);
+    if (processed.width > 384) {
+      // Если картинка шире 384px (зум или поворот), аккуратно обрезаем её по центру
+      int cropX = (processed.width - 384) ~/ 2;
+      finalImage = img.copyCrop(processed, x: cropX, y: 0, width: 384, height: processed.height);
+      dx = 0; // Обрезанная картинка ровно 384px, ставим в 0
+    } else {
+      // Если картинка уже 384px, просто центрируем её
+      dx = (384 - processed.width) ~/ 2;
+    }
+
+    // Накладываем картинку на холст
+    img.compositeImage(canvas, finalImage, dstX: dx, dstY: 0);
     
-    // Бинаризация (Дизеринг или Порог)
+    // --- ФИНАЛЬНАЯ ОБРАБОТКА (Ч/Б) ---
+    // Переводим в оттенки серого
+    img.Image finalProcessed = img.grayscale(canvas);
+    
+    // Бинаризация
     if (useDithering) {
-      // Используем наш собственный надежный алгоритм
       finalProcessed = _floydSteinbergDither(finalProcessed);
     } else {
       for (int y = 0; y < finalProcessed.height; y++) {

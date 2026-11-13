@@ -69,10 +69,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   double _fontSize = AppDefaults.fontSize;
 
-  TextAlign _textAlign = TextAlign.left;
   bool _isTransformEnabled = true;
   bool _isFiltersEnabled = true;
   bool _isBinarizeEnabled = true;
+  TextAlign _textAlign = TextAlign.left;
+
+  // Кэш для текста
+  String _lastText = "";
+  double _lastFontSize = 0.0;
+  TextAlign _lastAlign = TextAlign.left;
+  img.Image? _cachedTextImage;
   
   int _currentMode = 0; 
   final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
@@ -200,7 +206,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         sourceImage = _cachedOriginal;  
       } else {
         // Режим текста
-        sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize, _textAlign);
+        if (_textController.text == _lastText && 
+            _fontSize == _lastFontSize && 
+            _textAlign == _lastAlign && 
+            _cachedTextImage != null) {
+          // Если настройки текста не менялись, берем из кэша
+          sourceImage = _cachedTextImage;
+        } else {
+          // Иначе генерируем новую картинку и сохраняем в кэш
+          sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize, _textAlign);
+          _lastText = _textController.text;
+          _lastFontSize = _fontSize;
+          _lastAlign = _textAlign;
+          _cachedTextImage = sourceImage;
+        }
       }
 
       if (sourceImage == null) {
