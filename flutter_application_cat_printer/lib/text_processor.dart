@@ -20,14 +20,18 @@ class TextProcessor {
     );
 
     // Ширина печати 384px. Оставляем отступы по 8px для красоты.
-    textPainter.layout(maxWidth: 368); 
+    textPainter.layout(minWidth: 368, maxWidth: 368);
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
+
+    // ВАЖНО: Холст ВСЕГДА 384 пикселя в ширину, чтобы выравнивание работало корректно
+    int canvasWidth = 384; 
+    int canvasHeight = (textPainter.height + 16).toInt();
     
     // Заливаем фон белым (чтобы наши фильтры потом правильно работали)
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, 384, textPainter.height + 16), 
+      Rect.fromLTWH(0, 0, canvasWidth.toDouble(), canvasHeight.toDouble()), 
       Paint()..color = Colors.white
     );
     
@@ -35,7 +39,7 @@ class TextProcessor {
     textPainter.paint(canvas, const Offset(8, 8)); 
 
     final picture = recorder.endRecording();
-    final uiImage = await picture.toImage(384, (textPainter.height + 16).toInt());
+    final uiImage = await picture.toImage(canvasWidth, canvasHeight);
     final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
     
     return img.decodeImage(byteData!.buffer.asUint8List());

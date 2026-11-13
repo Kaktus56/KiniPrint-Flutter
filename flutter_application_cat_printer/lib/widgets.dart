@@ -15,82 +15,11 @@ class PixelImageWidget extends StatelessWidget {
   }
 }
 
-class ExpandableSection extends StatefulWidget {
-  final String title;
-  final bool isEnabled;
-  final ValueChanged<bool> onToggle;
-  final VoidCallback onReset;
-  final List<Widget> children;
-
-  const ExpandableSection({
-    super.key,
-    required this.title,
-    required this.isEnabled,
-    required this.onToggle,
-    required this.onReset,
-    required this.children,
-  });
-
-  @override
-  State<ExpandableSection> createState() => _ExpandableSectionState();
-}
-
-class _ExpandableSectionState extends State<ExpandableSection> {
-  bool _isExpanded = true;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 8.0),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          // Заголовок секции
-          InkWell(
-            onTap: () => setState(() => _isExpanded = !_isExpanded),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-              child: Row(
-                children: [
-                  // Тумблер включения всей секции
-                  Switch(
-                    value: widget.isEnabled,
-                    onChanged: widget.onToggle,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                    ),
-                  ),
-                  // Кнопка сброса
-                  IconButton(
-                    icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
-                    onPressed: widget.onReset,
-                    tooltip: 'Сбросить',
-                  ),
-                  // Стрелочка вверх/вниз
-                  Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
-                ],
-              ),
-            ),
-          ),
-          // Содержимое секции (ползунки)
-          if (_isExpanded && widget.isEnabled)
-            Padding(
-              padding: const EdgeInsets.only(left: 16.0, right: 16.0, bottom: 16.0),
-              child: Column(children: widget.children),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 class PixelImagePainter extends CustomPainter {
   final ui.Image image;
   PixelImagePainter(this.image);
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
@@ -115,12 +44,208 @@ class PixelImagePainter extends CustomPainter {
     }
     canvas.drawImageRect(image, src, dst, paint);
   }
-  
-
-  
 
   @override
   bool shouldRepaint(covariant PixelImagePainter oldDelegate) {
     return oldDelegate.image != image;
+  }
+}
+
+
+// ==========================================
+// ОБНОВЛЕННЫЙ СЛАЙДЕР С КНОПКОЙ СБРОСА
+// ==========================================
+class PreciseSlider extends StatefulWidget {
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final double defaultValue; // <-- Добавили значение по умолчанию
+  final int decimals;
+  final ValueChanged<double> onChanged;
+
+  const PreciseSlider({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.defaultValue,
+    this.decimals = 1,
+    required this.onChanged,
+  });
+
+  @override
+  State<PreciseSlider> createState() => _PreciseSliderState();
+}
+
+class _PreciseSliderState extends State<PreciseSlider> {
+  late TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.value.toStringAsFixed(widget.decimals));
+  }
+
+  @override
+  void didUpdateWidget(covariant PreciseSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Если значение изменилось извне (например, сброс), обновляем текст
+    if (widget.value != oldWidget.value && !_controller.text.contains(RegExp(r'[^0-9.,-]'))) {
+      final val = double.tryParse(_controller.text.replaceAll(',', '.'));
+      if (val != widget.value) {
+         _controller.text = widget.value.toStringAsFixed(widget.decimals);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submitText(String text) {
+    final val = double.tryParse(text.replaceAll(',', '.'));
+    if (val != null) {
+      final clamped = val.clamp(widget.min, widget.max);
+      widget.onChanged(clamped);
+      _controller.text = clamped.toStringAsFixed(widget.decimals);
+    } else {
+      _controller.text = widget.value.toStringAsFixed(widget.decimals);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(child: Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+              SizedBox(
+                width: 50,
+                height: 26,
+                child: TextField(
+                  controller: _controller,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(
+                    contentPadding: EdgeInsets.only(bottom: 8, right: 4),
+                    isDense: true,
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                  onSubmitted: _submitText,
+                  onTapOutside: (event) {
+                    FocusScope.of(context).unfocus();
+                    _submitText(_controller.text);
+                  },
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.restart_alt, size: 18, color: Colors.grey),
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  widget.onChanged(widget.defaultValue); // Сброс к дефолту
+                  _controller.text = widget.defaultValue.toStringAsFixed(widget.decimals);
+                },
+                tooltip: 'Сбросить',
+              ),
+            ],
+          ),
+          Slider(
+            value: widget.value.clamp(widget.min, widget.max),
+            min: widget.min,
+            max: widget.max,
+            onChanged: (v) {
+              widget.onChanged(v);
+              // Обновляем текст, пока двигаем ползунок
+              _controller.text = v.toStringAsFixed(widget.decimals);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ExpandableSection extends StatefulWidget {
+  final String title;
+  final bool? isEnabled; // Если null, тумблер не показывается
+  final ValueChanged<bool>? onToggle;
+  final VoidCallback onReset;
+  final List<Widget> children;
+
+  const ExpandableSection({
+    super.key,
+    required this.title,
+    this.isEnabled,
+    this.onToggle,
+    required this.onReset,
+    required this.children,
+  });
+
+  @override
+  State<ExpandableSection> createState() => _ExpandableSectionState();
+}
+
+class _ExpandableSectionState extends State<ExpandableSection> {
+  bool _isExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6.0),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          // Заголовок секции
+          InkWell(
+            onTap: () => setState(() => _isExpanded = !_isExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+              child: Row(
+                children: [
+                  // Тумблер включения всей секции
+                  if (widget.isEnabled != null && widget.onToggle != null)
+                    Switch(
+                      value: widget.isEnabled!,
+                      onChanged: widget.onToggle,
+                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ),
+                  // Кнопка сброса
+                  IconButton(
+                    icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
+                    
+                    onPressed: widget.onReset,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Сбросить',
+                  ),
+                  // Стрелочка вверх/вниз
+                  Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
+          ),
+          // Содержимое секции (ползунки)
+          if (_isExpanded && (widget.isEnabled ?? true))
+            Padding(
+              padding: const EdgeInsets.only(left: 8.0, right: 8.0, bottom: 8.0),
+              child: Column(children: widget.children),
+            ),
+        ],
+      ),
+    );
   }
 }

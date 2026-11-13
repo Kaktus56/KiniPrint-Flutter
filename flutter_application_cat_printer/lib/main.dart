@@ -14,6 +14,7 @@ import 'printer_manager.dart';
 import 'image_processor.dart';
 import 'text_processor.dart';
 import 'widgets.dart';
+import 'app_defaults.dart';
 
 void main() {
   runApp(const MyApp());
@@ -30,118 +31,6 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: const MainScreen(),
-    );
-  }
-}
-
-
-// ==========================================
-// КТОМНЫЙ ВИДЖЕТ
-// ==========================================
-class PreciseSlider extends StatefulWidget {
-  final String label;
-  final double value;
-  final double min;
-  final double max;
-  final int decimals;
-  final ValueChanged<double> onChanged;
-
-  const PreciseSlider({
-    super.key,
-    required this.label,
-    required this.value,
-    required this.min,
-    required this.max,
-    this.decimals = 1,
-    required this.onChanged,
-  });
-
-  @override
-  State<PreciseSlider> createState() => _PreciseSliderState();
-}
-
-class _PreciseSliderState extends State<PreciseSlider> {
-  late TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.value.toStringAsFixed(widget.decimals));
-  }
-
-  @override
-  void didUpdateWidget(covariant PreciseSlider oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Если значение изменилось извне (например, сброс), обновляем текст
-    if (widget.value != oldWidget.value && !_controller.text.contains(RegExp(r'[^0-9.,-]'))) {
-      final val = double.tryParse(_controller.text.replaceAll(',', '.'));
-      if (val != widget.value) {
-         _controller.text = widget.value.toStringAsFixed(widget.decimals);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submitText(String text) {
-    final val = double.tryParse(text.replaceAll(',', '.'));
-    if (val != null) {
-      final clamped = val.clamp(widget.min, widget.max);
-      widget.onChanged(clamped);
-      _controller.text = clamped.toStringAsFixed(widget.decimals);
-    } else {
-      _controller.text = widget.value.toStringAsFixed(widget.decimals);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w500)),
-              SizedBox(
-                width: 60,
-                height: 30,
-                child: TextField(
-                  controller: _controller,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 14),
-                  decoration: const InputDecoration(
-                    contentPadding: EdgeInsets.only(bottom: 8, right: 4),
-                    isDense: true,
-                  ),
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                  onSubmitted: _submitText,
-                  onTapOutside: (event) {
-                    FocusScope.of(context).unfocus();
-                    _submitText(_controller.text);
-                  },
-                ),
-              ),
-            ],
-          ),
-          Slider(
-            value: widget.value.clamp(widget.min, widget.max),
-            min: widget.min,
-            max: widget.max,
-            onChanged: (v) {
-              widget.onChanged(v);
-              // Обновляем текст, пока двигаем ползунок
-              _controller.text = v.toStringAsFixed(widget.decimals);
-            },
-          ),
-        ],
-      ),
     );
   }
 }
@@ -167,16 +56,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _isPrinting = false;
 
   // Настройки фильтров
-  double _brightness = 1.0;
-  double _contrast = 1.0;
-  int _threshold = 128;
-  bool _useDithering = false;
-  bool _isWhiteBackground = true; // true = белый фон, false = черный
-  double _rotation = 0.0; // От -180 до 180
-  double _scale = 1.0; // От 0.1 до 3.0
-  bool _invert = false;
-  double _blur = 0.0;
-  double _sobel = 0.0;
+  double _brightness = AppDefaults.brightness;
+  double _contrast = AppDefaults.contrast;
+  int _threshold = AppDefaults.threshold;
+  bool _useDithering = AppDefaults.useDithering;
+  bool _isWhiteBackground = AppDefaults.isWhiteBackground;
+  double _rotation = AppDefaults.rotation;
+  double _scale = AppDefaults.scale;
+  bool _invert = AppDefaults.invert;
+  double _blur = AppDefaults.blur;
+  double _sobel = AppDefaults.sobel;
+
+  double _fontSize = AppDefaults.fontSize;
 
   TextAlign _textAlign = TextAlign.left;
   bool _isTransformEnabled = true;
@@ -185,7 +76,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   
   int _currentMode = 0; 
   final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
-  double _fontSize = 24.0;
 
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
@@ -206,16 +96,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   
   void _resetFilters() {
     setState(() {
-      _brightness = 1.0;
-      _contrast = 1.0;
-      _threshold = 128;
-      _useDithering = false;
-      _isWhiteBackground = true;
-      _rotation = 0.0;
-      _scale = 1.0;
-      _invert = false;
-      _blur = 0.0;
-      _sobel = 0.0;
+      _brightness = AppDefaults.brightness;
+      _contrast = AppDefaults.contrast;
+      _threshold = AppDefaults.threshold;
+      _useDithering = AppDefaults.useDithering;
+      _isWhiteBackground = AppDefaults.isWhiteBackground;
+      _rotation = AppDefaults.rotation;
+      _scale = AppDefaults.scale;
+      _invert = AppDefaults.invert;
+      _blur = AppDefaults.blur;
+      _sobel = AppDefaults.sobel;
     });
     _schedulePreviewUpdate();
   }
@@ -410,18 +300,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         return InkWell(
           onTap: () => _showDeviceListDialog(),
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             color: bgColor,
             child: Row(
               children: [
-                Icon(icon, color: _printer.isConnected ? Colors.green[800] : Colors.grey[700]),
+                Icon(icon, size: 20, color: _printer.isConnected ? Colors.green[800] : Colors.grey[700]),
                 const SizedBox(width: 12),
                 Expanded(child: Text(status, style: TextStyle(color: textColor, fontWeight: FontWeight.bold))),
                 if (showBattery)
                   Row(
                     children: [
                       Icon(Icons.battery_std, color: _printer.batteryLevel < 20 ? Colors.red : Colors.green[800]),
-                      Text("${_printer.batteryLevel}%", style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text("${_printer.batteryLevel}%", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                     ],
                   )
                 else if (_printer.btState == BluetoothAdapterState.on)
@@ -446,6 +336,22 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8.0),
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Фото'), icon: Icon(Icons.image)),
+                ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
+              ],
+              selected: {_currentMode},
+              onSelectionChanged: (Set<int> newSelection) {
+                setState(() {
+                  _currentMode = newSelection.first;
+                });
+                _updatePreview();
+              },
+            ),
+          ),
           // Если текстовый режим, показываем настройки текста
           if (_currentMode == 1)
             Card(
@@ -453,28 +359,37 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 padding: const EdgeInsets.all(8.0),
                 child: Column(
                   children: [
-                    SegmentedButton<TextAlign>(
-                      segments: const [
-                        ButtonSegment(value: TextAlign.left, icon: Icon(Icons.format_align_left)),
-                        ButtonSegment(value: TextAlign.center, icon: Icon(Icons.format_align_center)),
-                        ButtonSegment(value: TextAlign.right, icon: Icon(Icons.format_align_right)),
-                      ],
-                      selected: {_textAlign},
-                      onSelectionChanged: (Set<TextAlign> newSelection) {
-                        setState(() => _textAlign = newSelection.first);
-                        _updatePreview();
-                      },
+                    TextField(
+                      controller: _textController,
+                      maxLines: null,
+                      keyboardType: TextInputType.multiline,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        hintText: 'Введите текст...',
+                        isDense: true,
+                      ),
+                      onChanged: (val) => _schedulePreviewUpdate(),
                     ),
+
                     const SizedBox(height: 8),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        _textController.text += "\n--------------------------------\n";
-                        _updatePreview();
-                      },
-                      icon: const Icon(Icons.horizontal_rule),
-                      label: const Text("Добавить разделитель"),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        SegmentedButton<TextAlign>(
+                          segments: const [
+                            ButtonSegment(value: TextAlign.left, icon: Icon(Icons.format_align_left)),
+                            ButtonSegment(value: TextAlign.center, icon: Icon(Icons.format_align_center)),
+                            ButtonSegment(value: TextAlign.right, icon: Icon(Icons.format_align_right)),
+                          ],
+                          selected: {_textAlign},
+                          onSelectionChanged: (Set<TextAlign> newSelection) {
+                            setState(() => _textAlign = newSelection.first);
+                            _updatePreview();
+                          },
+                        ),
+                      ],
                     ),
-                    _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
+                    _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, AppDefaults.fontSize, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
                   ],
                 ),
               ),
@@ -487,8 +402,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             onToggle: (v) { setState(() => _isTransformEnabled = v); _updatePreview(); },
             onReset: () { setState(() { _rotation = 0.0; _scale = 1.0; }); _updatePreview(); },
             children: [
-              _buildSlider("Поворот", _rotation, -180, 180, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
-              _buildSlider("Масштаб", _scale, 0.1, 3.0, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Поворот", _rotation, -180, 180, AppDefaults.rotation, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
+              _buildSlider("Масштаб", _scale, 0.1, 3.0, AppDefaults.scale, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
             ],
           ),
 
@@ -499,10 +414,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             onToggle: (v) { setState(() => _isFiltersEnabled = v); _updatePreview(); },
             onReset: () { setState(() { _brightness = 1.0; _contrast = 1.0; _blur = 0.0; _sobel = 0.0; _invert = false; }); _updatePreview(); },
             children: [
-              _buildSlider("Яркость", _brightness, 0.0, 2.0, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Контраст", _contrast, 0.0, 2.0, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Размытие", _blur, 0.0, 5.0, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
-              _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Яркость", _brightness, 0.0, 2.0, AppDefaults.brightness, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Контраст", _contrast, 0.0, 2.0, AppDefaults.contrast, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Размытие", _blur, 0.0, 5.0, AppDefaults.blur, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
+              _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, AppDefaults.sobel, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
               SwitchListTile(
                 title: const Text("Инверсия цветов"),
                 value: _invert,
@@ -523,7 +438,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             onToggle: (v) { setState(() => _isBinarizeEnabled = v); _updatePreview(); },
             onReset: () { setState(() { _threshold = 128; _useDithering = false; }); _updatePreview(); },
             children: [
-              _buildSlider("Порог", _threshold.toDouble(), 0, 255, (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
+              _buildSlider("Порог", _threshold.toDouble(), 0, 255, AppDefaults.threshold.toDouble(), (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
               SwitchListTile(
                 title: const Text("Дизеринг (Floyd-Steinberg)"),
                 value: _useDithering,
@@ -536,56 +451,23 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildSlider(String label, double value, double min, double max, Function(double) onChanged, {int decimals = 1}) {
+  Widget _buildSlider(String label, double value, double min, double max, double defaultValue, Function(double) onChanged, {int decimals = 1}) {
     return PreciseSlider(
       label: label,
       value: value,
       min: min,
       max: max,
+      defaultValue: defaultValue,
       decimals: decimals,
       onChanged: onChanged,
     );
   }
 
     Widget _buildImageArea() {
-    if (_currentMode == 1) {
-      // === ТЕКСТОВЫЙ РЕЖИМ ===
-      return Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            TextField(
-              controller: _textController,
-              maxLines: null, // Бесконечное количество строк
-              keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                hintText: 'Введите текст для печати...',
-                labelText: 'Текст чека',
-              ),
-              onChanged: (val) => _schedulePreviewUpdate(),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: Container(
-                color: Colors.grey[200],
-                width: double.infinity,
-                child: _isProcessing
-                    ? const Center(child: CircularProgressIndicator())
-                    : _previewImage != null
-                        ? PixelImageWidget(image: _previewImage)
-                        : const Center(child: Text("Введите текст для предпросмотра")),
-              ),
-            )
-          ],
-        ),
-      );
-    }
-
-    // === РЕЖИМ КАРТИНКИ ===
-    if (_cachedOriginal == null) {
+    // Если мы в режиме КАРТИНКИ и картинки нет - показываем кнопку выбора.
+    // Если мы в режиме ТЕКСТА - кнопка выбора картинки не нужна.
+    if (_currentMode == 0 && _cachedOriginal == null) {
       return Center(
-        // ... ваш старый код для пустой картинки ...
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -601,9 +483,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       );
     }
 
+    // Во всех остальных случаях показываем предпросмотр (картинку или текст)
     return Stack(
       children: [
-        // ... ваш старый код отображения картинки (Positioned.fill) ...
         Positioned.fill(
           child: _isProcessing 
             ? const Center(child: CircularProgressIndicator())
@@ -611,7 +493,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               ? PixelImageWidget(image: _previewImage)
               : const SizedBox(),
         ),
-        // ... кнопка перевыбора ...
+        // Кнопка выбора картинки показываем ТОЛЬКО в режиме картинки
+        if (_currentMode == 0)
         Positioned(
           top: 8, right: 8,
           child: FloatingActionButton.small(
@@ -696,35 +579,29 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Cat Printer')),
+      appBar: AppBar(
+        toolbarHeight: 20,
+        title: const Center(
+          child: Text('CatPrinter', 
+          style: TextStyle(
+            fontWeight: FontWeight.bold, 
+            fontSize: 12
+            )
+          )
+        ),
+      backgroundColor: Theme.of(context).colorScheme.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
       body: Column(
         children: [
-          _buildBluetoothBar(),
-
-          // НОВАЯ ПАНЕЛЬ ВКЛАДОК
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8.0),
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Изображение'), icon: Icon(Icons.image)),
-                ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
-              ],
-              selected: {_currentMode},
-              onSelectionChanged: (Set<int> newSelection) {
-                setState(() {
-                  _currentMode = newSelection.first;
-                });
-                _updatePreview();
-              },
-            ),
-          ),
-
-                    Expanded(
+          _buildBluetoothBar(),  
+          Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final isDesktop = constraints.maxWidth > 600; 
+                final isWideScreen = constraints.maxWidth > 700 || (constraints.maxWidth > constraints.maxHeight && constraints.maxWidth > 500);
                 
-                if (isDesktop) {
+                if (isWideScreen) {
                   // Вид для ПК: Слева картинка, справа настройки
                   return Row(
                     children: [
