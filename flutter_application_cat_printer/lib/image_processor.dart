@@ -59,10 +59,6 @@ class ImageProcessor {
     // --- ПРИМЕНЯЕМ ФИЛЬТРЫ К ХОЛСТУ (до наложения) ---
     img.Image processed = rotated;
     
-    // Инверсия
-    if (invert) {
-      processed = img.invert(processed);
-    }
     // Яркость и Контраст
     processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
 
@@ -131,6 +127,12 @@ class ImageProcessor {
         }
       }
     }
+
+    // Инверсия
+    if (invert) {
+      finalProcessed = img.invert(finalProcessed);
+    }
+
     return finalProcessed;
   }
 
