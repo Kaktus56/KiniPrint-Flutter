@@ -67,6 +67,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   double _blur = AppDefaults.blur;
   double _sobel = AppDefaults.sobel;
 
+  double _offsetX = AppDefaults.offsetX;
+  double _offsetY = AppDefaults.offsetY;
+  double _cropLeft = AppDefaults.cropLeft;
+  double _cropRight = AppDefaults.cropRight;
+  double _cropTop = AppDefaults.cropTop;
+  double _cropBottom = AppDefaults.cropBottom;
+  bool _flipH = AppDefaults.flipHorizontal;
+  bool _flipV = AppDefaults.flipVertical;
+  bool _isCropEnabled = false;
+
   double _fontSize = AppDefaults.fontSize;
 
   bool _isTransformEnabled = true;
@@ -112,6 +122,15 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _invert = AppDefaults.invert;
       _blur = AppDefaults.blur;
       _sobel = AppDefaults.sobel;
+
+      _offsetX = AppDefaults.offsetX;
+      _offsetY = AppDefaults.offsetY;
+      _cropLeft = AppDefaults.cropLeft;
+      _cropRight = AppDefaults.cropRight;
+      _cropTop = AppDefaults.cropTop;
+      _cropBottom = AppDefaults.cropBottom;
+      _flipH = AppDefaults.flipHorizontal;
+      _flipV = AppDefaults.flipVertical;
     });
     _schedulePreviewUpdate();
   }
@@ -238,7 +257,15 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isTransformEnabled ? _scale : 1.0, 
         _isFiltersEnabled ? _invert : false, 
         _isFiltersEnabled ? _blur : 0.0, 
-        _isFiltersEnabled ? _sobel : 0.0
+        _isFiltersEnabled ? _sobel : 0.0,
+        _isTransformEnabled ? _offsetX : 0.0,
+        _isTransformEnabled ? _offsetY : 0.0,
+        _isCropEnabled ? _cropLeft : 0.0,
+        _isCropEnabled ? _cropRight : 0.0,
+        _isCropEnabled ? _cropTop : 0.0,
+        _isCropEnabled ? _cropBottom : 0.0,
+        _isTransformEnabled ? _flipH : false,
+        _isTransformEnabled ? _flipV : false
         );
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
@@ -246,6 +273,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
       if (mounted) {
         setState(() {
+          _previewImage?.dispose();
           _previewImage = uiImage; // <-- Теперь храним ui.Image
           _packedData = packed;
         });
@@ -423,6 +451,52 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             children: [
               _buildSlider("Поворот", _rotation, -180, 180, AppDefaults.rotation, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
               _buildSlider("Масштаб", _scale, 0.1, 3.0, AppDefaults.scale, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
+            ],
+          ),
+
+          // СЕКЦИЯ: Кроп, Сдвиг и Отражение
+          ExpandableSection(
+            title: "Кроп и Позиция",
+            isEnabled: _isCropEnabled,
+            onToggle: (v) { setState(() => _isCropEnabled = v); _updatePreview(); },
+            onReset: () { 
+              setState(() { 
+                _cropLeft = 0.0; _cropRight = 0.0; _cropTop = 0.0; _cropBottom = 0.0; 
+                _offsetX = 0.0; _offsetY = 0.0; 
+                _flipH = false; _flipV = false; 
+              }); 
+              _updatePreview(); 
+            },
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () { setState(() => _flipH = !_flipH); _updatePreview(); },
+                    icon: const Icon(Icons.flip, size: 16),
+                    label: const Text("По гориз."),
+                    style: ElevatedButton.styleFrom(backgroundColor: _flipH ? Colors.blue[100] : null),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () { setState(() => _flipV = !_flipV); _updatePreview(); },
+                    icon: Transform(
+                      transform: Matrix4.rotationZ(1.5708), // 90 градусов
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.flip, size: 16),
+                    ),
+                    label: const Text("По верт."),
+                    style: ElevatedButton.styleFrom(backgroundColor: _flipV ? Colors.blue[100] : null),
+                  ),
+                ],
+              ),
+              const Divider(),
+              _buildSlider("Сдвиг X", _offsetX, -200, 200, AppDefaults.offsetX, (v) { setState(() => _offsetX = v); _schedulePreviewUpdate(); }, decimals: 0),
+              _buildSlider("Сдвиг Y", _offsetY, -200, 200, AppDefaults.offsetY, (v) { setState(() => _offsetY = v); _schedulePreviewUpdate(); }, decimals: 0),
+              const Divider(),
+              _buildSlider("Обрезка Слева", _cropLeft, 0.0, 0.8, AppDefaults.cropLeft, (v) { setState(() => _cropLeft = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Обрезка Справа", _cropRight, 0.0, 0.8, AppDefaults.cropRight, (v) { setState(() => _cropRight = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Обрезка Сверху", _cropTop, 0.0, 0.8, AppDefaults.cropTop, (v) { setState(() => _cropTop = v); _schedulePreviewUpdate(); }, decimals: 2),
+              _buildSlider("Обрезка Снизу", _cropBottom, 0.0, 0.8, AppDefaults.cropBottom, (v) { setState(() => _cropBottom = v); _schedulePreviewUpdate(); }, decimals: 2),
             ],
           ),
 

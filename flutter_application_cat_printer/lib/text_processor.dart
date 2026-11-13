@@ -42,6 +42,9 @@ class TextProcessor {
     final uiImage = await picture.toImage(canvasWidth, canvasHeight);
     final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
     
+    uiImage.dispose(); 
+    picture.dispose();
+
     return img.decodeImage(byteData!.buffer.asUint8List());
   }
 }

@@ -32,9 +32,38 @@ class ImageProcessor {
       double scale,
       bool invert,
       double blurRadius,
-      double sobelWeight) async {
+      double sobelWeight,
+      double offsetX,
+      double offsetY,
+      double cropLeft,
+      double cropRight,
+      double cropTop,
+      double cropBottom,
+      bool flipH,
+      bool flipV) async {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
+
+    // --- КРОП (Обрезка) ---
+    int cLeft = (rgbaOriginal.width * cropLeft).round();
+    int cRight = (rgbaOriginal.width * cropRight).round();
+    int cTop = (rgbaOriginal.height * cropTop).round();
+    int cBottom = (rgbaOriginal.height * cropBottom).round();
+    
+    int cropW = rgbaOriginal.width - cLeft - cRight;
+    int cropH = rgbaOriginal.height - cTop - cBottom;
+    
+    // Защита от отрицательных размеров
+    if (cropW < 10) cropW = 10; 
+    if (cropH < 10) cropH = 10;
+
+    if (cLeft > 0 || cRight > 0 || cTop > 0 || cBottom > 0) {
+      rgbaOriginal = img.copyCrop(rgbaOriginal, x: cLeft, y: cTop, width: cropW, height: cropH);
+    }
+
+    // --- ОТРАЖЕНИЕ (Mirror) ---
+    if (flipH) rgbaOriginal = img.flipHorizontal(rgbaOriginal);
+    if (flipV) rgbaOriginal = img.flipVertical(rgbaOriginal);
 
     // --- ВЫЧИСЛЯЕМ БАЗОВЫЙ МАСШТАБ ---
     // Нам нужно сжать картинку так, чтобы при scale = 1.0 она влезала в 384 пикселя.
@@ -48,7 +77,6 @@ class ImageProcessor {
 
     // --- МАСШТАБИРУЕМ ---
     img.Image resized = img.copyResize(rgbaOriginal, width: targetWidth, height: targetHeight);
-
 
     // --- ПОВОРАЧИВАЕМ ---
     img.Image rotated = resized;
@@ -95,21 +123,20 @@ class ImageProcessor {
     img.Image canvas = img.Image(width: 384, height: canvasHeight);
     img.fill(canvas, color: img.ColorRgb8(bgColor, bgColor, bgColor));
 
-    int dx = 0;
-    img.Image finalImage = processed;
+    // Вычисляем координаты с учетом сдвига (Moving)
+    int dx = ((384 - processed.width) ~/ 2) + offsetX.round();
+    int dy = offsetY.round();
+    //img.Image finalImage = processed;
 
     if (processed.width > 384) {
       // Если картинка шире 384px (зум или поворот), аккуратно обрезаем её по центру
       int cropX = (processed.width - 384) ~/ 2;
-      finalImage = img.copyCrop(processed, x: cropX, y: 0, width: 384, height: processed.height);
-      dx = 0; // Обрезанная картинка ровно 384px, ставим в 0
-    } else {
-      // Если картинка уже 384px, просто центрируем её
-      dx = (384 - processed.width) ~/ 2;
+      processed = img.copyCrop(processed, x: cropX, y: 0, width: 384, height: processed.height);
+      dx = 0 + offsetX.round(); // Обрезанная картинка ровно 384px, ставим в 0
     }
 
     // Накладываем картинку на холст
-    img.compositeImage(canvas, finalImage, dstX: dx, dstY: 0);
+    img.compositeImage(canvas, processed, dstX: dx, dstY: dy);
     
     // --- ФИНАЛЬНАЯ ОБРАБОТКА (Ч/Б) ---
     // Переводим в оттенки серого

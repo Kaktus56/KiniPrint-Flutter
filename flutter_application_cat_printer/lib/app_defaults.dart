@@ -11,6 +11,18 @@ class AppDefaults {
   static const double blur = 0.0;
   static const double sobel = 0.0;
 
+  // НОВЫЕ НАСТРОЙКИ (Кроп и Позиция)
+  static const double offsetX = 0.0;
+  static const double offsetY = 0.0;
+  static const double cropLeft = 0.0;
+  static const double cropRight = 0.0;
+  static const double cropTop = 0.0;
+  static const double cropBottom = 0.0;
+  
+  // Отражения (false = выключено)
+  static const bool flipHorizontal = false;
+  static const bool flipVertical = false;
+
   // Настройки текста
   static const double fontSize = 24.0;
 }
