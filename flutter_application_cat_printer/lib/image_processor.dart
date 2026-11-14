@@ -40,7 +40,11 @@ class ImageProcessor {
       double cropTop,
       double cropBottom,
       bool flipH,
-      bool flipV) async {
+      bool flipV,
+      int patternCols,
+      int patternRows,
+      double patternSpacing
+      ) async {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
@@ -64,6 +68,34 @@ class ImageProcessor {
     // --- ОТРАЖЕНИЕ (Mirror) ---
     if (flipH) rgbaOriginal = img.flipHorizontal(rgbaOriginal);
     if (flipV) rgbaOriginal = img.flipVertical(rgbaOriginal);
+
+    // --- ПАТТЕРН (СЕТКА) ---
+    if (patternCols > 1 || patternRows > 1 || patternSpacing > 0.0) {
+      int safeCols = patternCols > 0 ? patternCols : 1;
+      int safeRows = patternRows > 0 ? patternRows : 1;
+      int spacingPx = patternSpacing.round();
+
+      // Вычисляем размер новой сетки
+      int gridWidth = (rgbaOriginal.width * safeCols) + (spacingPx * (safeCols - 1));
+      int gridHeight = (rgbaOriginal.height * safeRows) + (spacingPx * (safeRows - 1));
+
+      // Создаем прозрачный холст для сетки
+      img.Image gridCanvas = img.Image(width: gridWidth, height: gridHeight, numChannels: 4);
+      img.fill(gridCanvas, color: img.ColorRgba8(0, 0, 0, 0)); // Полностью прозрачный
+
+      for (int r = 0; r < safeRows; r++) {
+        for (int c = 0; c < safeCols; c++) {
+          int posX = c * (rgbaOriginal.width + spacingPx);
+          int posY = r * (rgbaOriginal.height + spacingPx);
+          // Копируем оригинал в нужную ячейку
+          img.compositeImage(gridCanvas, rgbaOriginal, dstX: posX, dstY: posY);
+        }
+      }
+      
+      // Заменяем оригинал на нашу сетку. 
+      // Дальше алгоритм (скейл, поворот, фильтры) будет работать уже с сеткой целиком.
+      rgbaOriginal = gridCanvas; 
+    }
 
     // --- ВЫЧИСЛЯЕМ БАЗОВЫЙ МАСШТАБ ---
     // Нам нужно сжать картинку так, чтобы при scale = 1.0 она влезала в 384 пикселя.
@@ -149,8 +181,10 @@ class ImageProcessor {
       for (int y = 0; y < finalProcessed.height; y++) {
         for (int x = 0; x < finalProcessed.width; x++) {
           final p = finalProcessed.getPixel(x, y);
-          final val = p.r < threshold ? 0 : 255;
-          finalProcessed.setPixelRgb(x, y, val, val, val);
+          if (p.a > 128) { 
+            final val = p.r < threshold ? 0 : 255;
+            finalProcessed.setPixelRgb(x, y, val, val, val);
+          }
         }
       }
     }
@@ -170,6 +204,8 @@ class ImageProcessor {
     for (int y = 0; y < h; y++) {
       for (int x = 0; x < w; x++) {
         final p = image.getPixel(x, y);
+        if (p.a < 128) continue;
+        
         int oldPixel = p.r.toInt();
         int newPixel = oldPixel < 128 ? 0 : 255;
         int error = oldPixel - newPixel;

@@ -10,6 +10,7 @@ class AppDefaults {
   static const bool invert = false;
   static const double blur = 0.0;
   static const double sobel = 0.0;
+  static const bool edgeEnhance = false; 
 
   // НОВЫЕ НАСТРОЙКИ (Кроп и Позиция)
   static const double offsetX = 0.0;
@@ -22,6 +23,12 @@ class AppDefaults {
   // Отражения (false = выключено)
   static const bool flipHorizontal = false;
   static const bool flipVertical = false;
+
+  // Настройки паттерна (сетки)
+  static const bool isPatternEnabled = false;
+  static const int patternCols = 1;
+  static const int patternRows = 1;
+  static const double patternSpacing = 0.0;
 
   // Настройки текста
   static const double fontSize = 24.0;

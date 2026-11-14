@@ -78,6 +78,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _flipV = AppDefaults.flipVertical;
   bool _isCropEnabled = false;
 
+  bool _isPatternEnabled = AppDefaults.isPatternEnabled;
+  int _patternCols = AppDefaults.patternCols;
+  int _patternRows = AppDefaults.patternRows;
+  double _patternSpacing = AppDefaults.patternSpacing;
+
   double _fontSize = AppDefaults.fontSize;
 
   bool _isTransformEnabled = true;
@@ -132,6 +137,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _cropBottom = AppDefaults.cropBottom;
       _flipH = AppDefaults.flipHorizontal;
       _flipV = AppDefaults.flipVertical;
+
+      _patternCols = AppDefaults.patternCols;
+      _patternRows = AppDefaults.patternRows;
+      _patternSpacing = AppDefaults.patternSpacing;
     });
     _schedulePreviewUpdate();
   }
@@ -266,7 +275,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isCropEnabled ? _cropTop : 0.0,
         _isCropEnabled ? _cropBottom : 0.0,
         _isTransformEnabled ? _flipH : false,
-        _isTransformEnabled ? _flipV : false
+        _isTransformEnabled ? _flipV : false,
+        _isPatternEnabled ? _patternCols : 1,
+        _isPatternEnabled ? _patternRows : 1,
+        _isPatternEnabled ? _patternSpacing : 0.0
         );
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
@@ -553,6 +565,79 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               _buildSlider("Обрезка Справа", _cropRight, 0.0, 0.8, AppDefaults.cropRight, (v) { setState(() => _cropRight = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Обрезка Сверху", _cropTop, 0.0, 0.8, AppDefaults.cropTop, (v) { setState(() => _cropTop = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Обрезка Снизу", _cropBottom, 0.0, 0.8, AppDefaults.cropBottom, (v) { setState(() => _cropBottom = v); _schedulePreviewUpdate(); }, decimals: 2),
+            ],
+          ),
+
+          // СЕКЦИЯ: Паттерн (Сетка)
+          ExpandableSection(
+            title: "Паттерн (Сетка)",
+            isEnabled: _isPatternEnabled,
+            onToggle: (v) { setState(() => _isPatternEnabled = v); _updatePreview(); },
+            onReset: () { 
+              setState(() { 
+                _patternCols = 1; _patternRows = 1; _patternSpacing = 0.0; 
+              }); 
+              _updatePreview(); 
+            },
+            children: [
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // const Text("Матрица:  ", style: TextStyle(fontWeight: FontWeight.bold)),
+                  SizedBox(
+                    width: 45,
+                    height: 35,
+                    child: TextFormField(
+                      // Используем Key, чтобы поле обновлялось при сбросе настроек
+                      key: ValueKey('cols_$_patternCols'), 
+                      initialValue: _patternCols.toString(),
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      decoration: const InputDecoration(
+                        contentPadding: EdgeInsets.zero,
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onFieldSubmitted: (val) {
+                        int? newVal = int.tryParse(val);
+                        if (newVal != null && newVal >= 1 && newVal <= 10) {
+                          setState(() => _patternCols = newVal);
+                          _schedulePreviewUpdate();
+                        }
+                      },
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8.0),
+                    child: Text("x", style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  SizedBox(
+                    width: 45,
+                    height: 35,
+                    child: TextFormField(
+                      key: ValueKey('rows_$_patternRows'),
+                      initialValue: _patternRows.toString(),
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      decoration: const InputDecoration(
+                        contentPadding: EdgeInsets.zero,
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      onFieldSubmitted: (val) {
+                        int? newVal = int.tryParse(val);
+                        if (newVal != null && newVal >= 1 && newVal <= 10) {
+                          setState(() => _patternRows = newVal);
+                          _schedulePreviewUpdate();
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _buildSlider("Отступ (px)", _patternSpacing, 0.0, 100.0, 0.0, (v) { setState(() => _patternSpacing = v); _schedulePreviewUpdate(); }, decimals: 0),
             ],
           ),
 
