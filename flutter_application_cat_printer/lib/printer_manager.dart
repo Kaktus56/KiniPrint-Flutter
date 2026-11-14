@@ -17,6 +17,13 @@ class PrinterManager extends ChangeNotifier {
   double _printProgress = 0.0;
   double get printProgress => _printProgress;
 
+  bool _isBusy = false;
+  bool get isBusy => _isBusy;
+
+  bool _isPrinterPrinting = false;
+  bool _isTransmitting = false;
+  bool get isTransmitting => _isTransmitting;
+  
   // Геттеры...
   BluetoothAdapterState get btState => _btState;
   int get batteryLevel => _batteryLevel;
@@ -24,6 +31,7 @@ class PrinterManager extends ChangeNotifier {
   bool get isScanning => _isScanning;
   List<ScanResult> get scanResults => _scanResults;
   String get deviceName => _device?.advName ?? _device?.remoteId.str ?? "Неизвестно";
+  bool get isPrinterPrinting => _isPrinterPrinting;
 
   bool _isAutoConnecting = false;
 
@@ -178,6 +186,50 @@ class PrinterManager extends ChangeNotifier {
   }
 
   void _parsePrinterResponse(List<int> data) {
+    if (data.length < 6) return; // Слишком короткий пакет
+
+    // Проверяем преамбулу (0x22, 0x21)
+    if (data[0] != 0x22 || data[1] != 0x21) return;
+
+    int command = data[2];
+    int payloadLength = data[4] | (data[5] << 8);
+    if (data.length < 6 + payloadLength) return; // Пакет обрезан
+
+    List<int> payload = data.sublist(6, 6 + payloadLength);
+
+    // Ответ на запрос статуса (0xA1)
+    if (command == 0xA1) {
+      if (payloadLength >= 4) {
+        // Байт 9 (если считать с начала всего пакета) — это заряд батареи.
+        // Но в payload это будет индекс 3 (6+3=9).
+        int batteryLevel = payload[3];
+        if (batteryLevel >= 0 && batteryLevel <= 100) {
+          _batteryLevel = batteryLevel;
+          notifyListeners();
+        }
+
+        // Байт 0 в payload (6-й в пакете) — это статус.
+        // 0x00 — ожидание, 0x01 — печать, 0x02 — подача бумаги, и т.д.
+        int status = payload[0];
+        if (status == 0x01) {
+          _isPrinterPrinting = true;
+          debugPrint('Принтер начал печать...');
+        } else if (status == 0x00 && _isPrinterPrinting) {
+          _isPrinterPrinting = false;
+          debugPrint('Принтер завершил печать.');
+          notifyListeners();
+        }
+      }
+    }
+
+    // Уведомление о завершении печати (0xAA) — если принтер его шлёт
+    if (command == 0xAA) {
+      debugPrint('Принтер сообщил о завершении печати (0xAA).');
+      _isPrinterPrinting = false;
+      _printProgress = 0.0;
+      notifyListeners();
+    }
+    /*
     if (data.length > 9 && data[2] == 0xA1) {
       int level = data[9];
       if (level >= 0 && level <= 100) {
@@ -185,6 +237,13 @@ class PrinterManager extends ChangeNotifier {
         notifyListeners();
       }
     }
+    */
+  }
+
+  bool _isCancelled = false;
+  void cancelPrint() {
+    _isCancelled = true;
+    debugPrint('Запрошена отмена печати!');
   }
 
   Future<void> printImageData(List<int> data, int widthBytes) async {
@@ -193,8 +252,16 @@ class PrinterManager extends ChangeNotifier {
       return;
     }
 
+    // Сбрасываем флаг отмены перед новой печатью
+    _isCancelled = false;
+    _isBusy = true;
+    _isTransmitting = true;
+    _isPrinterPrinting = false;
+    _printProgress = 0.0;
+    notifyListeners();
+
     try {
-      // 1. Инициализация (версия, интенсивность, статус)
+      // Инициализация (версия, интенсивность, статус)
       debugPrint('Инициализация...');
       await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
@@ -203,7 +270,7 @@ class PrinterManager extends ChangeNotifier {
       await _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 100));
 
-      // 2. Запрос на печать (Print Request, 0xA9)
+      // Запрос на печать (Print Request, 0xA9)
       // Передаем высоту (в строках) и ширину (в байтах)
       int totalRows = data.length ~/ widthBytes;
       List<int> printRequestPayload = [
@@ -216,9 +283,14 @@ class PrinterManager extends ChangeNotifier {
       // Ждем подтверждения от принтера (опционально, но повышает стабильность)
       await Future.delayed(const Duration(milliseconds: 100));
 
-      // 3. Отправка данных растра чанками по 480 байт (10 строк)
+      // Отправка данных растра чанками по 480 байт (10 строк)
       debugPrint('Отправка данных изображения (${data.length} байт)...');
       for (int i = 0; i < data.length; i += 480) {
+        if (_isCancelled) { // <-- ПРОВЕРКА ОТМЕНЫ
+          debugPrint('Печать прервана!');
+          break; 
+        }
+
         int end = (i + 480 < data.length) ? i + 480 : data.length;
         await _char03!.write(data.sublist(i, end), withoutResponse: true);
 
@@ -228,19 +300,86 @@ class PrinterManager extends ChangeNotifier {
 
         await Future.delayed(const Duration(milliseconds: 15));
       }
+      debugPrint('Данные отправлены. Ожидание завершения печати...');
+      
+      // Если пользователь отменил печать во время ОТПРАВКИ
+      if (_isCancelled) {
+        debugPrint('Отправка отменена пользователем.');
+        _isBusy = false;
+        _isTransmitting = false;
+        _printProgress = 0.0;
+        notifyListeners();
+        return; // Выходим, не отправляя команду Flush (0xAD)
+      }
 
-      // 4. Завершение печати (Flush Data, 0xAD)
-      debugPrint('Завершение (0xAD)...');
+      //  Отправляем команду завершения приёма данных (Начало физической печати)
+      debugPrint('Завершение приёма данны (0xAD)...');
       await _char01!.write(_makeCommandSimple(0xAD, [0x00]), withoutResponse: true);
-      await Future.delayed(const Duration(milliseconds: 500));
-
-      debugPrint('Печать завершена.');
-
-      _printProgress = 0.0;
+      
+      _isTransmitting = false;
+      _isPrinterPrinting = true;
+      _printProgress = 0.0; // Сбрасываем полоску, теперь мы ждем печати
+      debugPrint('Данные отправлены. Принтер печатает...');
       notifyListeners();
+
+      // Симуляция времени печати (примерно 100 строк в секунду)
+      // Если строк много, добавляем время.
+      int estimatedSeconds = (totalRows / 100).round();
+      if (estimatedSeconds < 2) estimatedSeconds = 2; // Минимум 2 секунды
+      
+      int elapsed = 0;      
+      while (_isPrinterPrinting && elapsed < estimatedSeconds) {
+        await Future.delayed(const Duration(seconds: 1));
+        elapsed++;
+        // Плавно заполняем прогресс до 99%
+        _printProgress = elapsed / estimatedSeconds;
+        if (_printProgress > 0.99) _printProgress = 0.99; 
+        notifyListeners();
+
+        // Если принтер прислал 0xAA раньше, цикл прервется
+      }
     
     } catch (e) {
       debugPrint('Ошибка во время печати: $e');
+    } finally {
+      debugPrint('Печать завершена.');
+      _isBusy = false;
+      _isPrinterPrinting = false;
+      _isTransmitting = false;
+      _printProgress = 0.0;
+      notifyListeners();
+    }
+  }
+
+  // Прокрутка бумаги
+  Future<void> feedPaper(int lines) async {
+    if (!_isConnected || _char01 == null || _char03 == null) return;
+    try {
+      // Инициализация (как перед обычной печатью)
+      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 20));
+      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      // Запрос на печать нужного кол-ва строк
+      List<int> printRequestPayload = [
+        lines & 0xFF, (lines >> 8) & 0xFF,
+        48 & 0xFF, 0x00 // Ширина 48 байт (384 пикселя)
+      ];
+      await _char01!.write(_makeCommandSimple(0xA9, printRequestPayload), withoutResponse: true);
+      await Future.delayed(const Duration(milliseconds: 100));
+
+      // Отправляем пустые данные (0x00 = белый цвет)
+      List<int> blankData = List.filled(lines * 48, 0x00);
+      for (int i = 0; i < blankData.length; i += 480) {
+        int end = (i + 480 < blankData.length) ? i + 480 : blankData.length;
+        await _char03!.write(blankData.sublist(i, end), withoutResponse: true);
+        await Future.delayed(const Duration(milliseconds: 15));
+      }
+
+      await _char01!.write(_makeCommandSimple(0xAD, [0x00]), withoutResponse: true);
+    } catch (e) {
+      debugPrint('Ошибка прокрутки: $e');
     }
   }
 
