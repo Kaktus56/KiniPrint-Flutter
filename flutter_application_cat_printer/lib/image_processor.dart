@@ -33,6 +33,7 @@ class ImageProcessor {
       bool invert,
       double blurRadius,
       double sobelWeight,
+      bool edgeEnhance,
       double offsetX,
       double offsetY,
       double cropLeft,
@@ -147,6 +148,10 @@ class ImageProcessor {
       }
     }
 
+    if (edgeEnhance) {
+      processed = _applyEdgeEnhance(processed);
+    }
+
     // --- СОЗДАЕМ ХОЛСТ И ЦЕНТРИРУЕМ ---
     final int bgColor = isWhiteBg ? 255 : 0;
 
@@ -197,6 +202,45 @@ class ImageProcessor {
     return finalProcessed;
   }
 
+  // Ручная реализация усиления краев (Sharpen)
+  static img.Image _applyEdgeEnhance(img.Image image) {
+    img.Image result = image.clone();
+    int w = image.width;
+    int h = image.height;
+    final kernel = [
+      [-1, -1, -1],
+      [-1,  9, -1],
+      [-1, -1, -1]
+    ];
+
+    for (int y = 1; y < h - 1; y++) {
+      for (int x = 1; x < w - 1; x++) {
+        final pCenter = image.getPixel(x, y);
+        if (pCenter.a < 128) continue; // Пропускаем прозрачные пиксели (для сетки)
+
+        int r = 0, g = 0, b = 0;
+        for (int ky = -1; ky <= 1; ky++) {
+          for (int kx = -1; kx <= 1; kx++) {
+            final p = image.getPixel(x + kx, y + ky);
+            int weight = kernel[ky + 1][kx + 1];
+            r += p.r.toInt() * weight;
+            g += p.g.toInt() * weight;
+            b += p.b.toInt() * weight;
+          }
+        }
+        
+        result.setPixelRgba(
+          x, y, 
+          r.clamp(0, 255), 
+          g.clamp(0, 255), 
+          b.clamp(0, 255), 
+          pCenter.a
+        );
+      }
+    }
+    return result;
+  }
+
   // Ручная реализация дизеринга Флойда-Стейнберга
   static img.Image _floydSteinbergDither(img.Image image) {
     int w = image.width;
@@ -205,7 +249,7 @@ class ImageProcessor {
       for (int x = 0; x < w; x++) {
         final p = image.getPixel(x, y);
         if (p.a < 128) continue;
-        
+
         int oldPixel = p.r.toInt();
         int newPixel = oldPixel < 128 ? 0 : 255;
         int error = oldPixel - newPixel;

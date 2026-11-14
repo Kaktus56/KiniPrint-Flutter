@@ -67,6 +67,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   bool _invert = AppDefaults.invert;
   double _blur = AppDefaults.blur;
   double _sobel = AppDefaults.sobel;
+  bool _edgeEnhance = AppDefaults.edgeEnhance;
 
   double _offsetX = AppDefaults.offsetX;
   double _offsetY = AppDefaults.offsetY;
@@ -128,6 +129,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _invert = AppDefaults.invert;
       _blur = AppDefaults.blur;
       _sobel = AppDefaults.sobel;
+      _edgeEnhance = AppDefaults.edgeEnhance;
 
       _offsetX = AppDefaults.offsetX;
       _offsetY = AppDefaults.offsetY;
@@ -268,6 +270,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isFiltersEnabled ? _invert : false, 
         _isFiltersEnabled ? _blur : 0.0, 
         _isFiltersEnabled ? _sobel : 0.0,
+        _isFiltersEnabled ? _edgeEnhance : false,
         _isTransformEnabled ? _offsetX : 0.0,
         _isTransformEnabled ? _offsetY : 0.0,
         _isCropEnabled ? _cropLeft : 0.0,
@@ -652,6 +655,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               _buildSlider("Контраст", _contrast, 0.0, 2.0, AppDefaults.contrast, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Размытие", _blur, 0.0, 5.0, AppDefaults.blur, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
               _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, AppDefaults.sobel, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
+              SwitchListTile(
+                title: const Text("Усилить края (Sharpen)"),
+                value: _edgeEnhance,
+                onChanged: (v) { setState(() => _edgeEnhance = v); _updatePreview(); },
+              ),
               SwitchListTile(
                 title: const Text("Инверсия цветов"),
                 value: _invert,
