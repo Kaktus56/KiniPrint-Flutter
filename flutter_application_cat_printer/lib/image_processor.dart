@@ -202,7 +202,7 @@ class ImageProcessor {
 
     // --- НАКЛАДЫВАЕМ МАСКУ КИСТИ ---
     if (brushMask != null) {
-      img.Image transformedMask = brushMask;
+      img.Image transformedMask = brushMask.clone();
 
       // Масштабируем до размера оригинала
       if (transformedMask.width != original.width || transformedMask.height != original.height) {

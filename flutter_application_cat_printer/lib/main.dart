@@ -113,6 +113,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   img.Image? _cachedOriginal;
   Timer? _previewDebounce;
 
+  img.Image? get activeSourceImage => _currentMode == 0 ? _cachedOriginal : _cachedTextImage;
+
   Future<void> _pickImage() async {
     final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
     if (file != null) {
@@ -208,11 +210,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       p, 
       widgetSize, 
       _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
-      _cachedOriginal?.width ?? 1, _cachedOriginal?.height ?? 1,
+      activeSourceImage?.width ?? 1, activeSourceImage?.height ?? 1, // <--- ИЗМЕНЕНО
       _isTransformEnabled, _rotation, _scale, _offsetX, _offsetY,
       _isCropEnabled, _cropLeft, _cropRight, _cropTop, _cropBottom,
       _isPatternEnabled, _patternCols, _patternRows, _patternSpacing,
-      _flipH, _flipV // <--- ДОБАВИЛИ ЭТО
+      _flipH, _flipV 
     )).toList();
 
     Offset? lastValidPoint;
@@ -293,7 +295,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     
     // Проверка mounted важна при работе с асинхронными вызовами
     if (!mounted) return;
-    setState(() => _isProcessing = true);
+      setState(() => _isProcessing = true);
 
     try {
       img.Image? sourceImage;
@@ -323,6 +325,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         if (mounted) setState(() => _isProcessing = false);
         return;
       }
+
+      // ИНИЦИАЛИЗИРУЕМ КИСТЬ ПОД РАЗМЕР ТЕКУЩЕГО ИЗОБРАЖЕНИЯ
+      // Если размеры не совпадают (например, мы переключились на текст или изменили текст),
+      // BrushProcessor сам очистит старую маску и создаст новую.
+      _brush.init(sourceImage.width, sourceImage.height);
       
       final processed = await ImageProcessor.processForPreview(
         sourceImage,
@@ -767,7 +774,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-              _buildSlider("Размер кисти", _brush.size, 1.0, 30.0, 5.0, (v) { setState(() => _brush.size = v); _updatePreview(); }, decimals: 0),
+              _buildSlider("Размер кисти", _brush.size, 1.0, 30.0, 5.0, (v) { setState(() => _brush.size = v); /*_updatePreview();*/ }, decimals: 0),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -929,7 +936,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         stroke: _brush.currentStroke,
                         previewSize: _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
                         brushSize: _brush.size,
-                        originalWidth: _cachedOriginal != null ? _cachedOriginal!.width.toDouble() : 1.0,
+                        originalWidth: activeSourceImage != null ? activeSourceImage!.width.toDouble() : 1.0,
                         color: _brush.colorIsBlack ? Colors.black : Colors.white,
                         isEraser: _brush.isEraser,
                         hoverPos: _hoverPos,
