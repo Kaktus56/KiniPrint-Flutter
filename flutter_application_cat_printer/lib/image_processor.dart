@@ -36,19 +36,21 @@ class ImageProcessor {
       int patternCols,
       int patternRows,
       double patternSpacing,
-      img.Image? brushMask
+      Uint8List? maskBytes,
+      int maskW,
+      int maskH 
       ) async {
     
     Uint8List originalBytes = original.getBytes(order: img.ChannelOrder.rgba);
-    Uint8List? maskBytes = brushMask?.getBytes(order: img.ChannelOrder.rgba);
+    //Uint8List? maskBytes = brushMask?.getBytes(order: img.ChannelOrder.rgba);
 
     Map<String, dynamic> params = {
       'originalBytes': originalBytes,
       'origW': original.width,
       'origH': original.height,
       'maskBytes': maskBytes,
-      'maskW': brushMask?.width ?? 0,
-      'maskH': brushMask?.height ?? 0,
+      'maskW': maskW, //brushMask?.width ?? 0,
+      'maskH': maskH, //brushMask?.height ?? 0,
       'brightness': brightness,
       'contrast': contrast,
       'threshold': useDithering ? 128 : threshold, // Для дизеринга порог всегда 128
@@ -426,5 +428,64 @@ class ImageProcessor {
       }
     }
     return image;
+  }
+
+  static Future<img.Image?> decodeAndResize(Uint8List bytes, {int maxSize = 1024}) async {
+    ui.Codec? codec;
+    try {
+      // Нативный декодер: быстро, поддерживает GIF/PNG/JPEG/WebP/BMP
+      // allowUpscaling: false — не увеличиваем маленькие картинки
+      codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: maxSize,
+        allowUpscaling: false,
+      );
+      final frameInfo = await codec.getNextFrame();
+      final uiImage = frameInfo.image;
+
+      final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.rawRgba);
+      final w = uiImage.width;
+      final h = uiImage.height;
+
+      uiImage.dispose();
+
+      if (byteData == null) return null;
+
+      img.Image decoded = img.Image.fromBytes(
+        width: w,
+        height: h,
+        bytes: byteData.buffer,
+        numChannels: 4,
+      );
+
+      // Проверка на портретные картинки: если height всё ещё больше maxSize, ужимаем
+      if (h > maxSize) {
+        return img.copyResize(decoded, height: maxSize);
+      }
+
+      return decoded;
+
+    } catch (e) {
+      debugPrint('Нативный декодер не справился: $e. Пробуем Dart...');
+
+      // Fallback для экзотических форматов (TIFF, TGA и др.)
+      try {
+        final decoded = img.decodeImage(bytes);
+        if (decoded == null) return null;
+
+        if (decoded.width > maxSize || decoded.height > maxSize) {
+          return decoded.width >= decoded.height
+              ? img.copyResize(decoded, width: maxSize)
+              : img.copyResize(decoded, height: maxSize);
+        }
+        return decoded;
+      } catch (e2) {
+        debugPrint('Dart декодер тоже не справился: $e2');
+        return null;
+      }
+    } finally {
+      // Гарантированное освобождение ресурсов даже при ошибке
+      codec?.dispose();
+    }
   }
 }

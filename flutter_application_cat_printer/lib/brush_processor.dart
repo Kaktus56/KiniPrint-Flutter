@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 class BrushProcessor {
   img.Image? _mask;
+  Uint8List? _cachedBytes;
+
   int _width = 0;
   int _height = 0;
 
@@ -21,6 +24,7 @@ class BrushProcessor {
     _height = height;
     _mask = img.Image(width: width, height: height, numChannels: 4);
     img.fill(_mask!, color: img.ColorRgba8(0, 0, 0, 0));
+    _cachedBytes = null;
     currentStroke.clear();
   }
 
@@ -30,7 +34,15 @@ class BrushProcessor {
     if (_mask != null) {
       img.fill(_mask!, color: img.ColorRgba8(0, 0, 0, 0));
     }
+    _cachedBytes = null;
     currentStroke.clear();
+  }
+
+  // Получаем байты ТОЛЬКО если они изменились
+  Uint8List? getMaskBytes() {
+    if (_mask == null) return null;
+      _cachedBytes ??= _mask!.getBytes(order: img.ChannelOrder.rgba);
+    return _cachedBytes;
   }
 
   void drawPoint(double cx, double cy, {bool? forceColorIsBlack}) {
@@ -54,6 +66,7 @@ class BrushProcessor {
         }
       }
     }
+    _cachedBytes = null;
   }
 
   void drawLine(Offset p1, Offset p2, {bool? forceColorIsBlack}) {

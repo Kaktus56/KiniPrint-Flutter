@@ -8,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/services.dart'; // ДЛЯ КЛАВИАТУРЫ 
 import 'package:flutter/gestures.dart'; // ДЛЯ МЫШИ 
@@ -114,6 +115,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   img.Image? get activeSourceImage => _currentMode == 0 ? _cachedOriginal : _cachedTextImage;
 
   Future<void> _pickImage() async {
+
+    // ЖЕСТКАЯ ОЧИСТКА ПЕРЕД ВЫБОРОМ
+    PaintingBinding.instance.imageCache.clear(); // Очищаем кэш картинок Flutter
+    PaintingBinding.instance.imageCache.clearLiveImages();
+    
     if (mounted) {
       setState(() {
         _previewImage?.dispose();
@@ -121,20 +127,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _packedData = null;
         _cachedOriginal = null;
         _cachedTextImage = null;
+        _originalFile = null;
         _brush.clear();
       });
     }
+
+    // Даем ОС время освободить ресурсы
+    await Future.delayed(const Duration(milliseconds: 300));
 
     try {
       final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
       if (file != null) {
         final bytes = await file.readAsBytes();
-        _cachedOriginal = img.decodeImage(bytes);
-        
-        // ОГРАНИЧИВАЕМ РАЗМЕР ОРИГИНАЛА
-        if (_cachedOriginal != null && _cachedOriginal!.width > 1024) {
-          _cachedOriginal = img.copyResize(_cachedOriginal!, width: 1024);
-        }
+
+        _cachedOriginal = await ImageProcessor.decodeAndResize(bytes);
 
         if (!mounted) return;
         setState(() {
@@ -151,7 +157,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       debugPrint('Ошибка выбора изображения: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не удалось загрузить фото. Возможно, не хватает памяти.')),
+          const SnackBar(content: Text('Ошибка загрузки. Попробуйте другое фото.')),
         );
       }
     }
@@ -292,12 +298,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (response.file != null) {
       debugPrint('Восстановлено потерянное фото: ${response.file!.path}');
       final bytes = await response.file!.readAsBytes();
-      _cachedOriginal = img.decodeImage(bytes);
-
-      // ОГРАНИЧИВАЕМ РАЗМЕР ОРИГИНАЛА
-      if (_cachedOriginal != null && _cachedOriginal!.width > 1024) {
-        _cachedOriginal = img.copyResize(_cachedOriginal!, width: 1024);
-      }
+      _cachedOriginal = await ImageProcessor.decodeAndResize(bytes);
 
       if (!mounted) return;
       setState(() {
@@ -318,13 +319,27 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _updatePreview();
   });
   }
-  
+
+
+  int _previewRequestId = 0;
+
   Future<void> _updatePreview() async {
-    if (_currentMode == 0 && _originalFile == null) return;
+    // ЕСЛИ ФОТО НЕ ЗАГРУЖЕНО - ОЧИЩАЕМ ПРЕВЬЮ (а не выходим молча)
+    if (_currentMode == 0 && _originalFile == null) {
+      if (mounted && _previewImage != null) {
+        setState(() {
+          _previewImage?.dispose();
+          _previewImage = null;
+          _packedData = null;
+        });
+      }
+      return;
+    }
     
     // Проверка mounted важна при работе с асинхронными вызовами
     if (!mounted) return;
     
+    final requestId = ++_previewRequestId;
     setState(() => _isProcessing = true);
 
     try {
@@ -386,8 +401,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isPatternEnabled ? _patternCols : 1,
         _isPatternEnabled ? _patternRows : 1,
         _isPatternEnabled ? _patternSpacing : 0.0,
-        _brush.isEnabled ? _brush.mask : null
+        _brush.isEnabled ? _brush.getMaskBytes() : null,
+        _brush.isEnabled ? _brush.mask?.width ?? 0 : 0,
+        _brush.isEnabled ? _brush.mask?.height ?? 0 : 0
       );
+
+      // Если за это время поступил новый запрос, ИГНОРИРУЕМ старый результат
+      if (requestId != _previewRequestId) return; 
 
       if (mounted) {
         setState(() {
