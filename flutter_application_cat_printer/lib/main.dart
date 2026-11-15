@@ -60,11 +60,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   
   File? _originalFile;
   ui.Image? _previewImage;
-  List<int>? _packedData;
+  Uint8List? _packedData;
   
   bool _isProcessing = false;
-
-  bool _confirmCancel = false;
 
   // Настройки фильтров
   double _brightness = AppDefaults.brightness;
@@ -133,6 +131,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         final bytes = await file.readAsBytes();
         _cachedOriginal = img.decodeImage(bytes);
         
+        // ОГРАНИЧИВАЕМ РАЗМЕР ОРИГИНАЛА
+        if (_cachedOriginal != null && _cachedOriginal!.width > 1024) {
+          _cachedOriginal = img.copyResize(_cachedOriginal!, width: 1024);
+        }
+
         if (!mounted) return;
         setState(() {
           _originalFile = File(file.path);
@@ -290,6 +293,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       debugPrint('Восстановлено потерянное фото: ${response.file!.path}');
       final bytes = await response.file!.readAsBytes();
       _cachedOriginal = img.decodeImage(bytes);
+
+      // ОГРАНИЧИВАЕМ РАЗМЕР ОРИГИНАЛА
+      if (_cachedOriginal != null && _cachedOriginal!.width > 1024) {
+        _cachedOriginal = img.copyResize(_cachedOriginal!, width: 1024);
+      }
 
       if (!mounted) return;
       setState(() {
@@ -548,21 +556,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            /*
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Фото'), icon: Icon(Icons.image)),
-                ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
-              ],
-              selected: {_currentMode},
-              onSelectionChanged: (Set<int> newSelection) {
-                setState(() {
-                  _currentMode = newSelection.first;
-                });
-                _updatePreview();
-              },
-            ),
-            */
           ),
           // Если текстовый режим, показываем настройки текста
           if (_currentMode == 1)

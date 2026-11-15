@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 
 class ProcessedResult {
   final ui.Image? image;
-  final List<int>? packedData;
+  final Uint8List? packedData;
   ProcessedResult({this.image, this.packedData});
 }
 
@@ -115,7 +115,7 @@ class ImageProcessor {
       );
     }
 
-    // 1. Делаем все фильтры
+    // Делаем все фильтры
     img.Image processed = _processSync(
       original,
       params['brightness'], params['contrast'], params['threshold'],
@@ -128,8 +128,10 @@ class ImageProcessor {
       brushMask
     );
 
-    // 2. Упаковываем байты для принтера прямо здесь (в фоне)
-    List<int> packedBytes = [];
+    // Упаковываем байты для принтера прямо здесь (в фоне)
+    int bytesPerRow = (processed.width + 7) ~/ 8;
+    Uint8List packedBytes = Uint8List(bytesPerRow * processed.height);
+    int index = 0;
     for (int y = 0; y < processed.height; y++) {
       for (int x = 0; x < processed.width; x += 8) {
         int byte = 0;
@@ -140,9 +142,9 @@ class ImageProcessor {
             if (pixel.r < 128) byte |= (1 << bit);
           }
         }
-        packedBytes.add(byte);
+        packedBytes[index++] = byte;
       }
-    }
+    } 
 
     return {
       'bytes': processed.getBytes(order: img.ChannelOrder.rgba),

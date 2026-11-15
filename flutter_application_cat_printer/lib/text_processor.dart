@@ -39,12 +39,21 @@ class TextProcessor {
     textPainter.paint(canvas, const Offset(8, 8)); 
 
     final picture = recorder.endRecording();
-    final uiImage = await picture.toImage(canvasWidth, canvasHeight);
-    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.png);
-    
+    final uiImage = await picture.toImage(canvasWidth, canvasHeight);    
+    final byteData = await uiImage.toByteData(format: ui.ImageByteFormat.rawRgba);
+
     uiImage.dispose(); 
     picture.dispose();
 
-    return img.decodeImage(byteData!.buffer.asUint8List());
+    if (byteData == null) return null;
+
+    //return img.decodeImage(byteData!.buffer.asUint8List());
+    // Собираем img.Image напрямую из байтов памяти
+    return img.Image.fromBytes(
+      width: canvasWidth, 
+      height: canvasHeight, 
+      bytes: byteData.buffer, 
+      numChannels: 4,
+    );
   }
 }
