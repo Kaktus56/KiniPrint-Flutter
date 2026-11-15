@@ -44,10 +44,22 @@ class ImageProcessor {
       bool flipV,
       int patternCols,
       int patternRows,
-      double patternSpacing
+      double patternSpacing,
+      img.Image? brushMask
       ) async {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
+
+    // --- НАКЛАДЫВАЕМ МАСКУ КИСТИ ---
+    if (brushMask != null) {
+      // Масштабируем маску, если она вдруг не совпадает по размеру
+      img.Image sizedMask = brushMask;
+      if (brushMask.width != rgbaOriginal.width || brushMask.height != rgbaOriginal.height) {
+        sizedMask = img.copyResize(brushMask, width: rgbaOriginal.width, height: rgbaOriginal.height);
+      }
+      // Накладываем маску поверх оригинала ДО всех поворотов и паттернов
+      img.compositeImage(rgbaOriginal, sizedMask);
+    }
 
     // --- КРОП (Обрезка) ---
     int cLeft = (rgbaOriginal.width * cropLeft).round();

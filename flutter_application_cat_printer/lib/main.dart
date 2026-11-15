@@ -9,10 +9,16 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'package:flutter/services.dart'; // ДЛЯ КЛАВИАТУРЫ 
+import 'package:flutter/gestures.dart'; // ДЛЯ МЫШИ 
+
+import 'dart:math' as math;
+
 // Импортируем наши новые модули
 import 'printer_manager.dart';
 import 'image_processor.dart';
 import 'text_processor.dart';
+import 'brush_processor.dart';
 import 'widgets.dart';
 import 'app_defaults.dart';
 
@@ -47,6 +53,10 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final PrinterManager _printer = PrinterManager();
   final ImagePicker _picker = ImagePicker();
+  
+  final BrushProcessor _brush = BrushProcessor();
+  Offset? _hoverPos; // Для курсора мыши
+  bool _isDrawing = false;
   
   File? _originalFile;
   ui.Image? _previewImage;
@@ -113,6 +123,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       setState(() {
         _originalFile = File(file.path);
       });
+
+      if (_cachedOriginal != null) {
+        _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
+      }
       _updatePreview();
     }
   }
@@ -155,7 +169,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _retrieveLostData();
     });
-    //_retrieveLostData();
+    HardwareKeyboard.instance.addHandler((event) {
+      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
+        setState(() => _brush.isEraser = !_brush.isEraser);
+        return true;
+      }
+      return false;
+    });
   }
 
   @override
@@ -174,6 +194,102 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _updatePreview(); // Принудительный пересчет и перерисовка
       }
     }
+  }
+
+  Offset _screenToImageCoords(Offset localPos, Size widgetSize) {
+    if (_previewImage == null) return Offset.zero;
+
+    // Вычисляем размеры отрисованной картинки на экране (BoxFit.contain)
+    final imageWidth = _previewImage!.width.toDouble();
+    final imageHeight = _previewImage!.height.toDouble();
+
+    final scale = math.min(widgetSize.width / imageWidth, widgetSize.height / imageHeight);
+
+    // Смещение картинки в виджете (черные поля)
+    final dx = (widgetSize.width - imageWidth * scale) / 2;
+    final dy = (widgetSize.height - imageHeight * scale) / 2;
+
+    // 3. Координаты внутри _previewImage
+    double px = (localPos.dx - dx) / scale - (_isTransformEnabled ? _offsetX : 0.0);
+    double py = (localPos.dy - dy) / scale - (_isTransformEnabled ? _offsetY : 0.0);
+
+    // Инвертируем поворот (вращаем точку вокруг центра картинки)
+    // ВНИМАНИЕ: _previewImage уже содержит все трансформации.
+    // Чтобы нарисовать на маске (которая в оригинале), нужно отменить масштаб и поворот
+    double currentRotation = _isTransformEnabled ? _rotation : 0.0;
+    //double currentScale = _isTransformEnabled ? _scale : 1.0;
+
+    // Центр картинки на экране
+    double cx = imageWidth / 2;
+    double cy = imageHeight / 2;
+
+    // Вращаем точку на -rotation
+    double rad = -currentRotation * math.pi / 180;
+    double rx = math.cos(rad) * (px - cx) - math.sin(rad) * (py - cy) + cx;
+    double ry = math.sin(rad) * (px - cx) + math.cos(rad) * (py - cy) + cy;
+
+    // Вычисляем размеры сетки и ячейки
+    double originalW = _cachedOriginal!.width.toDouble();
+    double originalH = _cachedOriginal!.height.toDouble();
+
+    double cropL = _isCropEnabled ? _cropLeft * originalW : 0.0;
+    double cropR = _isCropEnabled ? _cropRight * originalW : 0.0;
+    double cropT = _isCropEnabled ? _cropTop * originalH : 0.0;
+    double cropB = _isCropEnabled ? _cropBottom * originalH : 0.0;
+    
+    double cellW = originalW - cropL - cropR;
+    double cellH = originalH - cropT - cropB;
+    if (cellW < 10) cellW = 10;
+    if (cellH < 10) cellH = 10;
+
+    int cols = _isPatternEnabled ? _patternCols : 1;
+    int rows = _isPatternEnabled ? _patternRows : 1;
+    double spacing = _isPatternEnabled ? _patternSpacing : 0.0;
+
+    double gridW = cellW * cols + spacing * (cols - 1);
+    double gridH = cellH * rows + spacing * (rows - 1);
+
+    // Переносим в координаты сетки (до масштабирования)
+    double gridX = (rx / imageWidth) * gridW;
+    double gridY = (ry / imageHeight) * gridH;
+
+    // Отменяем паттерн (получаем координаты внутри одной ячейки)
+    double cellX = gridX % (cellW + spacing);
+    double cellY = gridY % (cellH + spacing);
+
+    // Если попали в отступ между ячейками, возвращаем невалидные координаты
+    if (cellX > cellW || cellY > cellH) {
+      return const Offset(-1000, -1000);
+    }
+
+    // 6. Добавляем смещение кропа (возвращаемся в координаты оригинальной картинки)
+    double finalX = cellX + cropL;
+    double finalY = cellY + cropT;
+
+    return Offset(finalX, finalY);
+  }
+
+  void _commitStroke(Size widgetSize) {
+    if (_brush.currentStroke.length < 2) {
+      _brush.currentStroke.clear();
+      setState(() {});
+      return;
+    }
+
+    // Переводим все точки с экрана в координаты маски
+    List<Offset> imagePoints = _brush.currentStroke.map((p) => _screenToImageCoords(p, widgetSize)).toList();
+
+    // Рисуем линии на маске
+    for (int i = 0; i < imagePoints.length - 1; i++) {
+      // Пропускаем, если попали в отступ паттерна
+      if (imagePoints[i].dx < -500 || imagePoints[i + 1].dx < -500) continue; 
+        _brush.drawLine(imagePoints[i], imagePoints[i + 1], forceColorIsBlack: _brush.colorIsBlack);
+    }
+
+    setState(() {
+      _brush.currentStroke.clear();
+    });
+    _updatePreview(); // Пересчитываем
   }
 
   Future<void> _requestPermissions() async {
@@ -211,6 +327,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _originalFile = File(response.file!.path);
         _currentMode = 0;
       });
+      
+      if (_cachedOriginal != null) {
+        _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
+      }
       _updatePreview();
     }
   }
@@ -281,7 +401,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isTransformEnabled ? _flipV : false,
         _isPatternEnabled ? _patternCols : 1,
         _isPatternEnabled ? _patternRows : 1,
-        _isPatternEnabled ? _patternSpacing : 0.0
+        _isPatternEnabled ? _patternSpacing : 0.0,
+        _brush.isEnabled ? _brush.mask : null
         );
       final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
 
@@ -300,7 +421,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-    void _showFeedDialog() {
+  void _showFeedDialog() {
     final TextEditingController feedController = TextEditingController(text: "20");
     showDialog(
       context: context,
@@ -673,6 +794,81 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             ],
           ),
 
+          // СЕКЦИЯ: Кисть
+          ExpandableSection(
+            title: "Кисть (Редактор)",
+            isEnabled: _brush.isEnabled,
+            onToggle: (v) { 
+              setState(() => _brush.isEnabled = v); 
+              if (!v) _brush.currentStroke.clear();
+              _updatePreview(); 
+            },
+            onReset: () { 
+              setState(() { 
+                _brush.size = 5.0; _brush.colorIsBlack = true; _brush.isEraser = false; _brush.isLocked = false;
+                _brush.clear(); 
+              }); 
+              _updatePreview(); 
+            },
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text("Блокировка рисования", style: TextStyle(fontWeight: FontWeight.bold)),
+                  Switch(
+                    value: _brush.isLocked, 
+                    onChanged: (v) => setState(() => _brush.isLocked = v),
+                  ),
+                ],
+              ),
+              _buildSlider("Размер кисти", _brush.size, 1.0, 30.0, 5.0, (v) { setState(() => _brush.size = v); _updatePreview(); }, decimals: 0),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Черный')),
+                      ButtonSegment(value: false, label: Text('Белый')),
+                    ],
+                    selected: {_brush.colorIsBlack},
+                    onSelectionChanged: (Set<bool> newSelection) {
+                      setState(() => _brush.colorIsBlack = newSelection.first);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ElevatedButton.icon(
+                    onPressed: () { setState(() => _brush.isEraser = !_brush.isEraser); },
+                    icon: const Icon(Icons.cleaning_services, size: 16),
+                    label: const Text("Ластик"),
+                    style: ElevatedButton.styleFrom(backgroundColor: _brush.isEraser ? Colors.orange[100] : null),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: () { 
+                      setState(() { _brush.clear(); }); 
+                      _updatePreview(); 
+                    },
+                    icon: const Icon(Icons.delete_sweep, size: 16),
+                    label: const Text("Очистить"),
+                  ),
+                ],
+              ),
+              if (_brush.isEnabled) const Padding(
+                padding: EdgeInsets.only(top: 8.0),
+                child: Text(
+                  "ПК: ЛКМ - Белый, ПКМ - Черный, 'E' - Ластик",
+                  style: TextStyle(fontSize: 11, color: Colors.grey),
+                  textAlign: TextAlign.center,
+                ),
+              )
+            ],
+          ),
+
           // СЕКЦИЯ: Бинаризация (Порог и Дизеринг)
           ExpandableSection(
             title: "Бинаризация (Печать)",
@@ -705,7 +901,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 
-    Widget _buildImageArea() {
+  Widget _buildImageArea() {
     // Если мы в режиме КАРТИНКИ и картинки нет - показываем кнопку выбора.
     // Если мы в режиме ТЕКСТА - кнопка выбора картинки не нужна.
     if (_currentMode == 0 && _cachedOriginal == null) {
@@ -725,26 +921,89 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       );
     }
 
-    // Во всех остальных случаях показываем предпросмотр (картинку или текст)
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: _isProcessing 
-            ? const Center(child: CircularProgressIndicator())
-            : _previewImage != null
-              ? PixelImageWidget(image: _previewImage)
-              : const SizedBox(),
-        ),
-        // Кнопка выбора картинки показываем ТОЛЬКО в режиме картинки
-        if (_currentMode == 0)
-        Positioned(
-          top: 8, right: 8,
-          child: FloatingActionButton.small(
-            onPressed: _pickImage,
-            child: const Icon(Icons.edit),
+      return LayoutBuilder(
+      builder: (context, constraints) {
+        return Listener(
+          onPointerDown: (event) {
+            if (!_brush.isEnabled || _brush.isLocked) return;
+            bool isBlack = _brush.colorIsBlack;
+            if (event.kind == PointerDeviceKind.mouse) {
+              if (event.buttons == kSecondaryMouseButton) isBlack = true;
+              if (event.buttons == kPrimaryMouseButton) isBlack = false;
+            }
+            _isDrawing = true;
+            setState(() => _brush.currentStroke = [event.localPosition]);
+          },
+          onPointerMove: (event) {
+            if (event.kind == PointerDeviceKind.mouse) {
+              setState(() => _hoverPos = event.localPosition);
+            }
+            if (_isDrawing && _brush.isEnabled && !_brush.isLocked) {
+              setState(() => _brush.currentStroke.add(event.localPosition));
+            }
+          },
+          onPointerUp: (event) {
+            if (_isDrawing) {
+              _isDrawing = false;
+              _commitStroke(constraints.biggest);
+            }
+          },
+          child: GestureDetector(
+            onPanStart: (details) {
+              if (!_brush.isEnabled || _brush.isLocked) return;
+              _isDrawing = true;
+              setState(() => _brush.currentStroke = [details.localPosition]);
+            },
+            onPanUpdate: (details) {
+              if (_isDrawing && _brush.isEnabled && !_brush.isLocked) {
+                setState(() => _brush.currentStroke.add(details.localPosition));
+              }
+            },
+            onPanEnd: (details) {
+              if (_isDrawing) {
+                _isDrawing = false;
+                _commitStroke(constraints.biggest);
+              }
+            },
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _isProcessing 
+                    ? const Center(child: CircularProgressIndicator())
+                    : _previewImage != null
+                      ? PixelImageWidget(image: _previewImage)
+                      : const SizedBox(),
+                ),
+                
+                // Оверлей для плавного рисования
+                if (_brush.isEnabled)
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: BrushOverlayPainter(
+                        stroke: _brush.currentStroke,
+                        previewSize: _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
+                        brushSize: _brush.size,
+                        originalWidth: _cachedOriginal != null ? _cachedOriginal!.width.toDouble() : 1.0,
+                        color: _brush.colorIsBlack ? Colors.black : Colors.white,
+                        isEraser: _brush.isEraser,
+                        hoverPos: _hoverPos,
+                      ),
+                    ),
+                  ),
+                  
+                if (_currentMode == 0)
+                  Positioned(
+                    top: 8, right: 8,
+                    child: FloatingActionButton.small(
+                      onPressed: _pickImage,
+                      child: const Icon(Icons.edit),
+                    ),
+                  )
+              ],
+            ),
           ),
-        )
-      ],
+        );
+      }
     );
   }
 

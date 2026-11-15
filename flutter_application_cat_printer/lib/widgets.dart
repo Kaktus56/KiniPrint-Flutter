@@ -51,6 +51,73 @@ class PixelImagePainter extends CustomPainter {
   }
 }
 
+// ==========================================
+// РИСУЕМ КИСТЬ КАК КИСТЬ
+// ==========================================
+
+class BrushOverlayPainter extends CustomPainter {
+  final List<Offset> stroke;
+  final Size previewSize;
+  final double brushSize;
+  final double originalWidth;
+  final Color color;
+  final bool isEraser;
+  final Offset? hoverPos;
+
+  BrushOverlayPainter({
+    required this.stroke,
+    required this.previewSize,
+    required this.brushSize,
+    required this.originalWidth,
+    required this.color,
+    required this.isEraser,
+    this.hoverPos,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (previewSize.width == 0 || originalWidth == 0) return;
+
+    // Точный масштаб от пикселя оригинальной картинки до пикселя на экране
+    double scale = size.width / originalWidth; 
+    double onScreenBrushSize = brushSize * scale; 
+
+    // Рисуем текущую линию (пока палец/мышь нажаты)
+    if (stroke.isNotEmpty) {
+      final paint = Paint()
+        ..color = isEraser ? Colors.transparent : color.withOpacity(0.7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = onScreenBrushSize * 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..blendMode = isEraser ? BlendMode.clear : BlendMode.srcOver;
+
+      if (stroke.length == 1) {
+        canvas.drawCircle(stroke.first, onScreenBrushSize, paint..style = PaintingStyle.fill);
+      } else {
+        final path = Path()..moveTo(stroke.first.dx, stroke.first.dy);
+        for (int i = 1; i < stroke.length; i++) {
+          path.lineTo(stroke[i].dx, stroke[i].dy);
+        }
+        canvas.drawPath(path, paint);
+      }
+    }
+
+    // Рисуем курсор (кружок), где сейчас находится мышь/палец
+    if (hoverPos != null) {
+      final cursorPaint = Paint()
+        ..color = Colors.blueAccent
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(hoverPos!, onScreenBrushSize, cursorPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant BrushOverlayPainter oldDelegate) {
+    return true; // Всегда перерисовываем, чтобы линия была плавной
+  }
+}
 
 // ==========================================
 // ОБНОВЛЕННЫЙ СЛАЙДЕР С КНОПКОЙ СБРОСА
