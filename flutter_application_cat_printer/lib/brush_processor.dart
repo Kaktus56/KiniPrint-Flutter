@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
-
 import 'dart:math' as math;
 
 class BrushProcessor {
@@ -8,17 +7,14 @@ class BrushProcessor {
   int _width = 0;
   int _height = 0;
 
-  // Текущий штрих (для плавности)
   List<Offset> currentStroke = [];
   
-  // Настройки кисти
   bool isEnabled = false;
   bool isLocked = false;
   bool isEraser = false;
   bool colorIsBlack = true;
-  double size = 5.0; // В пикселях оригинальной картинки
+  double size = 5.0; 
 
-  // Инициализация маски под размер оригинальной картинки
   void init(int width, int height) {
     if (_width == width && _height == height && _mask != null) return;
     _width = width;
@@ -37,7 +33,6 @@ class BrushProcessor {
     currentStroke.clear();
   }
 
-  // Рисование точки на маске (в координатах оригинальной картинки)
   void drawPoint(double cx, double cy, {bool? forceColorIsBlack}) {
     if (_mask == null || isLocked) return;
     
@@ -49,7 +44,6 @@ class BrushProcessor {
     for (int y = icy - r; y <= icy + r; y++) {
       for (int x = icx - r; x <= icx + r; x++) {
         if (x >= 0 && x < _width && y >= 0 && y < _height) {
-          // Формула круга
           if ((x - icx) * (x - icx) + (y - icy) * (y - icy) <= r * r) {
             if (isEraser) {
               _mask!.setPixelRgba(x, y, 0, 0, 0, 0);
@@ -62,13 +56,11 @@ class BrushProcessor {
     }
   }
 
-  // Интерполяция линии между двумя точками
   void drawLine(Offset p1, Offset p2, {bool? forceColorIsBlack}) {
     double dx = p2.dx - p1.dx;
     double dy = p2.dy - p1.dy;
     double distance = dx * dx + dy * dy;
     int steps = math.sqrt(distance).round();
-    //int steps = distance.sqrt().round();
 
     if (steps == 0) {
       drawPoint(p1.dx, p1.dy, forceColorIsBlack: forceColorIsBlack);
@@ -78,5 +70,108 @@ class BrushProcessor {
         drawPoint(p1.dx + dx * t, p1.dy + dy * t, forceColorIsBlack: forceColorIsBlack);
       }
     }
+  }
+
+  // --- МАТЕМАТИКА КООРДИНАТ (Screen -> Image) ---
+  Offset? screenToImageCoords(
+      Offset localPos,
+      Size widgetSize,
+      Size previewSize,
+      int origWidth,
+      int origHeight,
+      bool isTransformEnabled, double rotation, double scale,
+      double offsetX, double offsetY,
+      bool isCropEnabled, double cropLeft, double cropRight, double cropTop, double cropBottom,
+      bool isPatternEnabled, int patternCols, int patternRows, double patternSpacing,
+      bool flipH, bool flipV) {
+    
+    if (previewSize.width == 0) return null;
+
+    // Координаты в пикселях превью (BoxFit.contain)
+    double imageWidth = previewSize.width;
+    double imageHeight = previewSize.height;
+    double scaleFit = math.min(widgetSize.width / imageWidth, widgetSize.height / imageHeight);
+    double dxFit = (widgetSize.width - imageWidth * scaleFit) / 2;
+    double dyFit = (widgetSize.height - imageHeight * scaleFit) / 2;
+
+    double px = (localPos.dx - dxFit) / scaleFit;
+    double py = (localPos.dy - dyFit) / scaleFit;
+
+    // Проверка, что мы кликнули именно по холсту
+    if (px < 0 || px >= imageWidth || py < 0 || py >= imageHeight) return null;
+
+    // Отменяем Offset
+    double offX = isTransformEnabled ? offsetX : 0.0;
+    double offY = isTransformEnabled ? offsetY : 0.0;
+    px -= offX;
+    py -= offY;
+
+    // Вычисляем размеры сетки и ячейки для Base Scale
+    double cL = isCropEnabled ? cropLeft * origWidth : 0.0;
+    double cR = isCropEnabled ? cropRight * origWidth : 0.0;
+    double cT = isCropEnabled ? cropTop * origHeight : 0.0;
+    double cB = isCropEnabled ? cropBottom * origHeight : 0.0;
+    
+    double cellW = origWidth - cL - cR;
+    double cellH = origHeight - cT - cB;
+    if (cellW < 10) cellW = 10;
+    if (cellH < 10) cellH = 10;
+
+    int cols = isPatternEnabled ? patternCols : 1;
+    int rows = isPatternEnabled ? patternRows : 1;
+    double spacing = isPatternEnabled ? patternSpacing : 0.0;
+
+    double gridW = cellW * cols + spacing * (cols - 1);
+    double gridH = cellH * rows + spacing * (rows - 1);
+
+    double baseScale = 384.0 / gridW;
+    if (baseScale > 1.0) baseScale = 1.0;
+
+    double scl = isTransformEnabled ? scale : 1.0;
+
+    // Размеры картинки ДО поворота
+    double resizedW = gridW * baseScale * scl;
+    double resizedH = gridH * baseScale * scl;
+
+    // Отменяем Поворот (вокруг центра холста)
+    double cx = imageWidth / 2;
+    double cy = imageHeight / 2;
+    
+    double rot = isTransformEnabled ? rotation : 0.0;
+    double rad = rot * math.pi / 180;
+    
+    double rx = (px - cx) * math.cos(rad) + (py - cy) * math.sin(rad) + cx;
+    double ry = -(px - cx) * math.sin(rad) + (py - cy) * math.cos(rad) + cy;
+
+    // Переводим в координаты ДО поворота
+    double resizedX = rx - cx + resizedW / 2;
+    double resizedY = ry - cy + resizedH / 2;
+
+    // Отменяем Масштаб
+    double unscaledX = resizedX / (baseScale * scl);
+    double unscaledY = resizedY / (baseScale * scl);
+
+    // Отменяем Паттерн
+    double cellSpacingW = cellW + spacing;
+    double cellSpacingH = cellH + spacing;
+    
+    double localX = unscaledX % cellSpacingW;
+    if (localX < 0) localX += cellSpacingW;
+    double localY = unscaledY % cellSpacingH;
+    if (localY < 0) localY += cellSpacingH;
+
+    if (localX > cellW || localY > cellH) return null;
+
+    // Отменяем Отражение (Mirror)
+    double flipX = (isTransformEnabled && flipH) ? cellW - localX : localX;
+    double flipY = (isTransformEnabled && flipV) ? cellH - localY : localY;
+
+    // Отменяем Кроп
+    double finalX = flipX + cL;
+    double finalY = flipY + cT;
+
+    if (finalX < 0 || finalX >= origWidth || finalY < 0 || finalY >= origHeight) return null;
+
+    return Offset(finalX, finalY);
   }
 }

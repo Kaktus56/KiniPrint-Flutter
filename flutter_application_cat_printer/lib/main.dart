@@ -196,79 +196,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  Offset _screenToImageCoords(Offset localPos, Size widgetSize) {
-    if (_previewImage == null) return Offset.zero;
-
-    // Вычисляем размеры отрисованной картинки на экране (BoxFit.contain)
-    final imageWidth = _previewImage!.width.toDouble();
-    final imageHeight = _previewImage!.height.toDouble();
-
-    final scale = math.min(widgetSize.width / imageWidth, widgetSize.height / imageHeight);
-
-    // Смещение картинки в виджете (черные поля)
-    final dx = (widgetSize.width - imageWidth * scale) / 2;
-    final dy = (widgetSize.height - imageHeight * scale) / 2;
-
-    // 3. Координаты внутри _previewImage
-    double px = (localPos.dx - dx) / scale - (_isTransformEnabled ? _offsetX : 0.0);
-    double py = (localPos.dy - dy) / scale - (_isTransformEnabled ? _offsetY : 0.0);
-
-    // Инвертируем поворот (вращаем точку вокруг центра картинки)
-    // ВНИМАНИЕ: _previewImage уже содержит все трансформации.
-    // Чтобы нарисовать на маске (которая в оригинале), нужно отменить масштаб и поворот
-    double currentRotation = _isTransformEnabled ? _rotation : 0.0;
-    //double currentScale = _isTransformEnabled ? _scale : 1.0;
-
-    // Центр картинки на экране
-    double cx = imageWidth / 2;
-    double cy = imageHeight / 2;
-
-    // Вращаем точку на -rotation
-    double rad = -currentRotation * math.pi / 180;
-    double rx = math.cos(rad) * (px - cx) - math.sin(rad) * (py - cy) + cx;
-    double ry = math.sin(rad) * (px - cx) + math.cos(rad) * (py - cy) + cy;
-
-    // Вычисляем размеры сетки и ячейки
-    double originalW = _cachedOriginal!.width.toDouble();
-    double originalH = _cachedOriginal!.height.toDouble();
-
-    double cropL = _isCropEnabled ? _cropLeft * originalW : 0.0;
-    double cropR = _isCropEnabled ? _cropRight * originalW : 0.0;
-    double cropT = _isCropEnabled ? _cropTop * originalH : 0.0;
-    double cropB = _isCropEnabled ? _cropBottom * originalH : 0.0;
-    
-    double cellW = originalW - cropL - cropR;
-    double cellH = originalH - cropT - cropB;
-    if (cellW < 10) cellW = 10;
-    if (cellH < 10) cellH = 10;
-
-    int cols = _isPatternEnabled ? _patternCols : 1;
-    int rows = _isPatternEnabled ? _patternRows : 1;
-    double spacing = _isPatternEnabled ? _patternSpacing : 0.0;
-
-    double gridW = cellW * cols + spacing * (cols - 1);
-    double gridH = cellH * rows + spacing * (rows - 1);
-
-    // Переносим в координаты сетки (до масштабирования)
-    double gridX = (rx / imageWidth) * gridW;
-    double gridY = (ry / imageHeight) * gridH;
-
-    // Отменяем паттерн (получаем координаты внутри одной ячейки)
-    double cellX = gridX % (cellW + spacing);
-    double cellY = gridY % (cellH + spacing);
-
-    // Если попали в отступ между ячейками, возвращаем невалидные координаты
-    if (cellX > cellW || cellY > cellH) {
-      return const Offset(-1000, -1000);
-    }
-
-    // 6. Добавляем смещение кропа (возвращаемся в координаты оригинальной картинки)
-    double finalX = cellX + cropL;
-    double finalY = cellY + cropT;
-
-    return Offset(finalX, finalY);
-  }
-
   void _commitStroke(Size widgetSize) {
     if (_brush.currentStroke.length < 2) {
       _brush.currentStroke.clear();
@@ -276,20 +203,39 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       return;
     }
 
-    // Переводим все точки с экрана в координаты маски
-    List<Offset> imagePoints = _brush.currentStroke.map((p) => _screenToImageCoords(p, widgetSize)).toList();
+    // Переводим точки с экрана в координаты маски
+    List<Offset?> imagePoints = _brush.currentStroke.map((p) => _brush.screenToImageCoords(
+      p, 
+      widgetSize, 
+      _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
+      _cachedOriginal?.width ?? 1, _cachedOriginal?.height ?? 1,
+      _isTransformEnabled, _rotation, _scale, _offsetX, _offsetY,
+      _isCropEnabled, _cropLeft, _cropRight, _cropTop, _cropBottom,
+      _isPatternEnabled, _patternCols, _patternRows, _patternSpacing,
+      _flipH, _flipV // <--- ДОБАВИЛИ ЭТО
+    )).toList();
 
-    // Рисуем линии на маске
-    for (int i = 0; i < imagePoints.length - 1; i++) {
-      // Пропускаем, если попали в отступ паттерна
-      if (imagePoints[i].dx < -500 || imagePoints[i + 1].dx < -500) continue; 
-        _brush.drawLine(imagePoints[i], imagePoints[i + 1], forceColorIsBlack: _brush.colorIsBlack);
+    Offset? lastValidPoint;
+
+    for (int i = 0; i < imagePoints.length; i++) {
+      Offset? currentPoint = imagePoints[i];
+      
+      if (currentPoint != null) {
+        if (lastValidPoint != null) {
+          _brush.drawLine(lastValidPoint, currentPoint, forceColorIsBlack: _brush.colorIsBlack);
+        } else {
+          _brush.drawPoint(currentPoint.dx, currentPoint.dy, forceColorIsBlack: _brush.colorIsBlack);
+        }
+        lastValidPoint = currentPoint;
+      } else {
+        lastValidPoint = null; // Разрываем линию, если вышли за границу
+      }
     }
 
     setState(() {
       _brush.currentStroke.clear();
     });
-    _updatePreview(); // Пересчитываем
+    _updatePreview();
   }
 
   Future<void> _requestPermissions() async {

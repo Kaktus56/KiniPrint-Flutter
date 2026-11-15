@@ -50,17 +50,6 @@ class ImageProcessor {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
-    // --- НАКЛАДЫВАЕМ МАСКУ КИСТИ ---
-    if (brushMask != null) {
-      // Масштабируем маску, если она вдруг не совпадает по размеру
-      img.Image sizedMask = brushMask;
-      if (brushMask.width != rgbaOriginal.width || brushMask.height != rgbaOriginal.height) {
-        sizedMask = img.copyResize(brushMask, width: rgbaOriginal.width, height: rgbaOriginal.height);
-      }
-      // Накладываем маску поверх оригинала ДО всех поворотов и паттернов
-      img.compositeImage(rgbaOriginal, sizedMask);
-    }
-
     // --- КРОП (Обрезка) ---
     int cLeft = (rgbaOriginal.width * cropLeft).round();
     int cRight = (rgbaOriginal.width * cropRight).round();
@@ -209,6 +198,66 @@ class ImageProcessor {
     // Инверсия
     if (invert) {
       finalProcessed = img.invert(finalProcessed);
+    }
+
+    // --- НАКЛАДЫВАЕМ МАСКУ КИСТИ ---
+    if (brushMask != null) {
+      img.Image transformedMask = brushMask;
+
+      // Масштабируем до размера оригинала
+      if (transformedMask.width != original.width || transformedMask.height != original.height) {
+        transformedMask = img.copyResize(transformedMask, width: original.width, height: original.height);
+      }
+
+      // Применяем Кроп
+      if (cLeft > 0 || cRight > 0 || cTop > 0 || cBottom > 0) {
+        transformedMask = img.copyCrop(transformedMask, x: cLeft, y: cTop, width: cropW, height: cropH);
+      }
+
+      // Применяем Отражение
+      if (flipH) transformedMask = img.flipHorizontal(transformedMask);
+      if (flipV) transformedMask = img.flipVertical(transformedMask);
+
+      // Применяем Паттерн
+      if (patternCols > 1 || patternRows > 1 || patternSpacing > 0.0) {
+        int safeCols = patternCols > 0 ? patternCols : 1;
+        int safeRows = patternRows > 0 ? patternRows : 1;
+        int spacingPx = patternSpacing.round();
+        int gridWidth = (transformedMask.width * safeCols) + (spacingPx * (safeCols - 1));
+        int gridHeight = (transformedMask.height * safeRows) + (spacingPx * (safeRows - 1));
+
+        img.Image gridMask = img.Image(width: gridWidth, height: gridHeight, numChannels: 4);
+        img.fill(gridMask, color: img.ColorRgba8(0, 0, 0, 0));
+
+        for (int r = 0; r < safeRows; r++) {
+          for (int c = 0; c < safeCols; c++) {
+            int posX = c * (transformedMask.width + spacingPx);
+            int posY = r * (transformedMask.height + spacingPx);
+            img.compositeImage(gridMask, transformedMask, dstX: posX, dstY: posY);
+          }
+        }
+        transformedMask = gridMask;
+      }
+
+      // Масштабируем и поворачиваем
+      transformedMask = img.copyResize(transformedMask, width: targetWidth, height: targetHeight);
+      if (rotation != 0) {
+        transformedMask = img.copyRotate(transformedMask, angle: rotation);
+      }
+
+      // Накладываем на холст 384px (с учетом центрирования)
+      img.Image maskCanvas = img.Image(width: 384, height: canvasHeight, numChannels: 4);
+      img.fill(maskCanvas, color: img.ColorRgba8(0, 0, 0, 0)); // Прозрачный
+      
+      img.Image croppedMask = transformedMask;
+      if (transformedMask.width > 384) {
+        int maskCropX = (transformedMask.width - 384) ~/ 2;
+        croppedMask = img.copyCrop(transformedMask, x: maskCropX, y: 0, width: 384, height: transformedMask.height);
+      }
+      img.compositeImage(maskCanvas, croppedMask, dstX: dx, dstY: dy);
+
+      // Финальный композит: накладываем маску поверх отфильтрованной картинки
+      img.compositeImage(finalProcessed, maskCanvas);
     }
 
     return finalProcessed;
