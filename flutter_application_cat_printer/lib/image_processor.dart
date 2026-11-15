@@ -1,27 +1,18 @@
 import 'package:image/image.dart' as img;
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
+
+class ProcessedResult {
+  final ui.Image? image;
+  final List<int>? packedData;
+  ProcessedResult({this.image, this.packedData});
+}
 
 class ImageProcessor {
-  static Future<List<int>> getPackedData(img.Image image, int threshold) async {
-    List<int> packedBytes = [];
-    for (int y = 0; y < image.height; y++) {
-      for (int x = 0; x < image.width; x += 8) {
-        int byte = 0;
-        for (int bit = 0; bit < 8; bit++) {
-          if (x + bit < image.width) {
-            final pixel = image.getPixel(x + bit, y);
-            // LSB first (как мы выяснили, для этого принтера это работает)
-            if (pixel.r < threshold) byte |= (1 << bit);
-          }
-        }
-        packedBytes.add(byte);
-      }
-    }
-    return packedBytes;
-  }
-
-  static Future<img.Image> processForPreview(
+  // --- ОБЕРТКА ДЛЯ ИЗОЛЯТА ---
+  static Future<ProcessedResult> processForPreviewIsolate(
       img.Image original, 
       double brightness, 
       double contrast, 
@@ -47,10 +38,150 @@ class ImageProcessor {
       double patternSpacing,
       img.Image? brushMask
       ) async {
+    
+    Uint8List originalBytes = original.getBytes(order: img.ChannelOrder.rgba);
+    Uint8List? maskBytes = brushMask?.getBytes(order: img.ChannelOrder.rgba);
+
+    Map<String, dynamic> params = {
+      'originalBytes': originalBytes,
+      'origW': original.width,
+      'origH': original.height,
+      'maskBytes': maskBytes,
+      'maskW': brushMask?.width ?? 0,
+      'maskH': brushMask?.height ?? 0,
+      'brightness': brightness,
+      'contrast': contrast,
+      'threshold': useDithering ? 128 : threshold, // Для дизеринга порог всегда 128
+      'useDithering': useDithering,
+      'isWhiteBg': isWhiteBg,
+      'rotation': rotation,
+      'scale': scale,
+      'invert': invert,
+      'blurRadius': blurRadius,
+      'sobelWeight': sobelWeight,
+      'edgeEnhance': edgeEnhance,
+      'offsetX': offsetX,
+      'offsetY': offsetY,
+      'cropLeft': cropLeft,
+      'cropRight': cropRight,
+      'cropTop': cropTop,
+      'cropBottom': cropBottom,
+      'flipH': flipH,
+      'flipV': flipV,
+      'patternCols': patternCols,
+      'patternRows': patternRows,
+      'patternSpacing': patternSpacing,
+    };
+
+    // Запускаем в изоляте
+    Map<String, dynamic> result = await compute(_runIsolate, params);
+
+    // Конвертируем финальные байты в ui.Image для отрисовки
+    ui.Image? uiImage;
+    if (result['bytes'] != null) {
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        result['bytes'],
+        result['width'],
+        result['height'],
+        ui.PixelFormat.rgba8888,
+        completer.complete,
+      );
+      uiImage = await completer.future;
+    }
+
+    return ProcessedResult(
+      image: uiImage,
+      packedData: result['packedData'],
+    );
+  }
+
+  // --- ФУНКЦИЯ В ИЗОЛЯТЕ ---
+  static Map<String, dynamic> _runIsolate(Map<String, dynamic> params) {
+    img.Image original = img.Image.fromBytes(
+      width: params['origW'], 
+      height: params['origH'], 
+      bytes: params['originalBytes'].buffer, 
+      numChannels: 4,
+    );
+
+    img.Image? brushMask;
+    if (params['maskBytes'] != null) {
+      brushMask = img.Image.fromBytes(
+        width: params['maskW'], 
+        height: params['maskH'], 
+        bytes: params['maskBytes'].buffer, 
+        numChannels: 4,
+      );
+    }
+
+    // 1. Делаем все фильтры
+    img.Image processed = _processSync(
+      original,
+      params['brightness'], params['contrast'], params['threshold'],
+      params['useDithering'], params['isWhiteBg'], params['rotation'], params['scale'],
+      params['invert'], params['blurRadius'], params['sobelWeight'], params['edgeEnhance'],
+      params['offsetX'], params['offsetY'],
+      params['cropLeft'], params['cropRight'], params['cropTop'], params['cropBottom'],
+      params['flipH'], params['flipV'],
+      params['patternCols'], params['patternRows'], params['patternSpacing'],
+      brushMask
+    );
+
+    // 2. Упаковываем байты для принтера прямо здесь (в фоне)
+    List<int> packedBytes = [];
+    for (int y = 0; y < processed.height; y++) {
+      for (int x = 0; x < processed.width; x += 8) {
+        int byte = 0;
+        for (int bit = 0; bit < 8; bit++) {
+          if (x + bit < processed.width) {
+            final pixel = processed.getPixel(x + bit, y);
+            // Используем 128, так как картинка уже бинаризована (0 или 255)
+            if (pixel.r < 128) byte |= (1 << bit);
+          }
+        }
+        packedBytes.add(byte);
+      }
+    }
+
+    return {
+      'bytes': processed.getBytes(order: img.ChannelOrder.rgba),
+      'width': processed.width,
+      'height': processed.height,
+      'packedData': packedBytes,
+    };
+  }
+
+  // --- СИНХРОННАЯ ЛОГИКА (без изменений) ---
+  static img.Image _processSync(
+      img.Image original, 
+      double brightness, 
+      double contrast, 
+      int threshold, 
+      bool useDithering, 
+      bool isWhiteBg, 
+      double rotation, 
+      double scale,
+      bool invert,
+      double blurRadius,
+      double sobelWeight,
+      bool edgeEnhance,
+      double offsetX,
+      double offsetY,
+      double cropLeft,
+      double cropRight,
+      double cropTop,
+      double cropBottom,
+      bool flipH,
+      bool flipV,
+      int patternCols,
+      int patternRows,
+      double patternSpacing,
+      img.Image? brushMask) {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
-    // --- КРОП (Обрезка) ---
+    // --- КРОП ---
     int cLeft = (rgbaOriginal.width * cropLeft).round();
     int cRight = (rgbaOriginal.width * cropRight).round();
     int cTop = (rgbaOriginal.height * cropTop).round();
@@ -59,7 +190,6 @@ class ImageProcessor {
     int cropW = rgbaOriginal.width - cLeft - cRight;
     int cropH = rgbaOriginal.height - cTop - cBottom;
     
-    // Защита от отрицательных размеров
     if (cropW < 10) cropW = 10; 
     if (cropH < 10) cropH = 10;
 
@@ -67,76 +197,58 @@ class ImageProcessor {
       rgbaOriginal = img.copyCrop(rgbaOriginal, x: cLeft, y: cTop, width: cropW, height: cropH);
     }
 
-    // --- ОТРАЖЕНИЕ (Mirror) ---
+    // --- ОТРАЖЕНИЕ ---
     if (flipH) rgbaOriginal = img.flipHorizontal(rgbaOriginal);
     if (flipV) rgbaOriginal = img.flipVertical(rgbaOriginal);
 
-    // --- ПАТТЕРН (СЕТКА) ---
+    // --- ПАТТЕРН ---
     if (patternCols > 1 || patternRows > 1 || patternSpacing > 0.0) {
       int safeCols = patternCols > 0 ? patternCols : 1;
       int safeRows = patternRows > 0 ? patternRows : 1;
       int spacingPx = patternSpacing.round();
 
-      // Вычисляем размер новой сетки
       int gridWidth = (rgbaOriginal.width * safeCols) + (spacingPx * (safeCols - 1));
       int gridHeight = (rgbaOriginal.height * safeRows) + (spacingPx * (safeRows - 1));
 
-      // Создаем прозрачный холст для сетки
       img.Image gridCanvas = img.Image(width: gridWidth, height: gridHeight, numChannels: 4);
-      img.fill(gridCanvas, color: img.ColorRgba8(0, 0, 0, 0)); // Полностью прозрачный
+      img.fill(gridCanvas, color: img.ColorRgba8(0, 0, 0, 0));
 
       for (int r = 0; r < safeRows; r++) {
         for (int c = 0; c < safeCols; c++) {
           int posX = c * (rgbaOriginal.width + spacingPx);
           int posY = r * (rgbaOriginal.height + spacingPx);
-          // Копируем оригинал в нужную ячейку
           img.compositeImage(gridCanvas, rgbaOriginal, dstX: posX, dstY: posY);
         }
       }
-      
-      // Заменяем оригинал на нашу сетку. 
-      // Дальше алгоритм (скейл, поворот, фильтры) будет работать уже с сеткой целиком.
       rgbaOriginal = gridCanvas; 
     }
 
-    // --- ВЫЧИСЛЯЕМ БАЗОВЫЙ МАСШТАБ ---
-    // Нам нужно сжать картинку так, чтобы при scale = 1.0 она влезала в 384 пикселя.
+    // --- МАСШТАБ ---
     double baseScale = 384.0 / rgbaOriginal.width;
-    // Если картинка изначально маленькая (например, текст 384px), мы её НЕ растягиваем.
     if (baseScale > 1.0) baseScale = 1.0; 
 
-     // Итоговый размер
     int targetWidth = (rgbaOriginal.width * baseScale * scale).round();
     int targetHeight = (rgbaOriginal.height * baseScale * scale).round();
-
-    // --- МАСШТАБИРУЕМ ---
     img.Image resized = img.copyResize(rgbaOriginal, width: targetWidth, height: targetHeight);
 
-    // --- ПОВОРАЧИВАЕМ ---
+    // --- ПОВОРОТ ---
     img.Image rotated = resized;
     if (rotation != 0) {
       rotated = img.copyRotate(resized, angle: rotation);
     }
 
-    // --- ПРИМЕНЯЕМ ФИЛЬТРЫ К ХОЛСТУ (до наложения) ---
+    // --- ФИЛЬТРЫ ---
     img.Image processed = rotated;
-    
-    // Яркость и Контраст
     processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
 
-    // Размытие
     if (blurRadius > 0.1) {
       processed = img.gaussianBlur(processed, radius: blurRadius.toInt());
     }  
 
-    // Контуры (Sobel)
     if (sobelWeight > 0.01) {
       img.Image edges = img.sobel(processed);
-
-      // ИНВЕРТИРУЕМ контуры, чтобы линии были черными, а фон белым
       edges = img.invert(edges); 
 
-      // Смешиваем оригинал и контуры
       for (int y = 0; y < processed.height; y++) {
         for (int x = 0; x < processed.width; x++) {
           final p = processed.getPixel(x, y);
@@ -153,34 +265,26 @@ class ImageProcessor {
       processed = _applyEdgeEnhance(processed);
     }
 
-    // --- СОЗДАЕМ ХОЛСТ И ЦЕНТРИРУЕМ ---
+    // --- ХОЛСТ ---
     final int bgColor = isWhiteBg ? 255 : 0;
-
-    // Высота холста равна высоте повернутой картинки. Ширина всегда 384.
     int canvasHeight = processed.height; 
     img.Image canvas = img.Image(width: 384, height: canvasHeight);
     img.fill(canvas, color: img.ColorRgb8(bgColor, bgColor, bgColor));
 
-    // Вычисляем координаты с учетом сдвига (Moving)
     int dx = ((384 - processed.width) ~/ 2) + offsetX.round();
     int dy = offsetY.round();
-    //img.Image finalImage = processed;
 
     if (processed.width > 384) {
-      // Если картинка шире 384px (зум или поворот), аккуратно обрезаем её по центру
       int cropX = (processed.width - 384) ~/ 2;
       processed = img.copyCrop(processed, x: cropX, y: 0, width: 384, height: processed.height);
-      dx = 0 + offsetX.round(); // Обрезанная картинка ровно 384px, ставим в 0
+      dx = 0 + offsetX.round();
     }
 
-    // Накладываем картинку на холст
     img.compositeImage(canvas, processed, dstX: dx, dstY: dy);
     
-    // --- ФИНАЛЬНАЯ ОБРАБОТКА (Ч/Б) ---
-    // Переводим в оттенки серого
+    // --- Ч/Б ---
     img.Image finalProcessed = img.grayscale(canvas);
     
-    // Бинаризация
     if (useDithering) {
       finalProcessed = _floydSteinbergDither(finalProcessed);
     } else {
@@ -195,30 +299,25 @@ class ImageProcessor {
       }
     }
 
-    // Инверсия
     if (invert) {
       finalProcessed = img.invert(finalProcessed);
     }
 
-    // --- НАКЛАДЫВАЕМ МАСКУ КИСТИ ---
+    // --- МАСКА КИСТИ ---
     if (brushMask != null) {
       img.Image transformedMask = brushMask.clone();
 
-      // Масштабируем до размера оригинала
       if (transformedMask.width != original.width || transformedMask.height != original.height) {
         transformedMask = img.copyResize(transformedMask, width: original.width, height: original.height);
       }
 
-      // Применяем Кроп
       if (cLeft > 0 || cRight > 0 || cTop > 0 || cBottom > 0) {
         transformedMask = img.copyCrop(transformedMask, x: cLeft, y: cTop, width: cropW, height: cropH);
       }
 
-      // Применяем Отражение
       if (flipH) transformedMask = img.flipHorizontal(transformedMask);
       if (flipV) transformedMask = img.flipVertical(transformedMask);
 
-      // Применяем Паттерн
       if (patternCols > 1 || patternRows > 1 || patternSpacing > 0.0) {
         int safeCols = patternCols > 0 ? patternCols : 1;
         int safeRows = patternRows > 0 ? patternRows : 1;
@@ -239,15 +338,13 @@ class ImageProcessor {
         transformedMask = gridMask;
       }
 
-      // Масштабируем и поворачиваем
       transformedMask = img.copyResize(transformedMask, width: targetWidth, height: targetHeight);
       if (rotation != 0) {
         transformedMask = img.copyRotate(transformedMask, angle: rotation);
       }
 
-      // Накладываем на холст 384px (с учетом центрирования)
       img.Image maskCanvas = img.Image(width: 384, height: canvasHeight, numChannels: 4);
-      img.fill(maskCanvas, color: img.ColorRgba8(0, 0, 0, 0)); // Прозрачный
+      img.fill(maskCanvas, color: img.ColorRgba8(0, 0, 0, 0));
       
       img.Image croppedMask = transformedMask;
       if (transformedMask.width > 384) {
@@ -256,28 +353,23 @@ class ImageProcessor {
       }
       img.compositeImage(maskCanvas, croppedMask, dstX: dx, dstY: dy);
 
-      // Финальный композит: накладываем маску поверх отфильтрованной картинки
       img.compositeImage(finalProcessed, maskCanvas);
     }
 
     return finalProcessed;
   }
 
-  // Ручная реализация усиления краев (Sharpen)
+  // --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ---
   static img.Image _applyEdgeEnhance(img.Image image) {
     img.Image result = image.clone();
     int w = image.width;
     int h = image.height;
-    final kernel = [
-      [-1, -1, -1],
-      [-1,  9, -1],
-      [-1, -1, -1]
-    ];
+    final kernel = [[-1, -1, -1], [-1,  9, -1], [-1, -1, -1]];
 
     for (int y = 1; y < h - 1; y++) {
       for (int x = 1; x < w - 1; x++) {
         final pCenter = image.getPixel(x, y);
-        if (pCenter.a < 128) continue; // Пропускаем прозрачные пиксели (для сетки)
+        if (pCenter.a < 128) continue;
 
         int r = 0, g = 0, b = 0;
         for (int ky = -1; ky <= 1; ky++) {
@@ -289,20 +381,12 @@ class ImageProcessor {
             b += p.b.toInt() * weight;
           }
         }
-        
-        result.setPixelRgba(
-          x, y, 
-          r.clamp(0, 255), 
-          g.clamp(0, 255), 
-          b.clamp(0, 255), 
-          pCenter.a
-        );
+        result.setPixelRgba(x, y, r.clamp(0, 255), g.clamp(0, 255), b.clamp(0, 255), pCenter.a);
       }
     }
     return result;
   }
 
-  // Ручная реализация дизеринга Флойда-Стейнберга
   static img.Image _floydSteinbergDither(img.Image image) {
     int w = image.width;
     int h = image.height;
@@ -317,7 +401,6 @@ class ImageProcessor {
         
         image.setPixelRgb(x, y, newPixel, newPixel, newPixel);
 
-        // Распределяем ошибку на соседние пиксели
         if (x + 1 < w) {
           final q = image.getPixel(x + 1, y);
           int val = (q.r + error * 7 / 16).round().clamp(0, 255);
@@ -342,19 +425,4 @@ class ImageProcessor {
     }
     return image;
   }
-
-  static Future<ui.Image> toUiImage(img.Image image) {
-    final completer = Completer<ui.Image>();
-    // Берем сырые RGBA пиксели и отдаем движку Flutter
-    final bytes = image.getBytes(order: img.ChannelOrder.rgba);
-    ui.decodeImageFromPixels(
-      bytes,
-      image.width,
-      image.height,
-      ui.PixelFormat.rgba8888,
-      completer.complete,
-    );
-    return completer.future;
-  }
-
 }

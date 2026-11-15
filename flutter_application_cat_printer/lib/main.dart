@@ -116,20 +116,41 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   img.Image? get activeSourceImage => _currentMode == 0 ? _cachedOriginal : _cachedTextImage;
 
   Future<void> _pickImage() async {
-    final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
-    if (file != null) {
-      final bytes = await file.readAsBytes();
-      // Декодируем ОДИН раз и кэшируем
-      _cachedOriginal = img.decodeImage(bytes);
-      if (!mounted) return;
+    if (mounted) {
       setState(() {
-        _originalFile = File(file.path);
+        _previewImage?.dispose();
+        _previewImage = null;
+        _packedData = null;
+        _cachedOriginal = null;
+        _cachedTextImage = null;
+        _brush.clear();
       });
+    }
 
-      if (_cachedOriginal != null) {
-        _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
+    try {
+      final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
+      if (file != null) {
+        final bytes = await file.readAsBytes();
+        _cachedOriginal = img.decodeImage(bytes);
+        
+        if (!mounted) return;
+        setState(() {
+          _originalFile = File(file.path);
+          _currentMode = 0; // Принудительно переключаем на фото
+        });
+
+        if (_cachedOriginal != null) {
+          _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
+        }
+        _updatePreview();
       }
-      _updatePreview();
+    } catch (e) {
+      debugPrint('Ошибка выбора изображения: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось загрузить фото. Возможно, не хватает памяти.')),
+        );
+      }
     }
   }
   
@@ -295,7 +316,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     
     // Проверка mounted важна при работе с асинхронными вызовами
     if (!mounted) return;
-      setState(() => _isProcessing = true);
+    
+    setState(() => _isProcessing = true);
 
     try {
       img.Image? sourceImage;
@@ -331,7 +353,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       // BrushProcessor сам очистит старую маску и создаст новую.
       _brush.init(sourceImage.width, sourceImage.height);
       
-      final processed = await ImageProcessor.processForPreview(
+      // ВЫЗЫВАЕМ ИЗОЛЯТ (вместо processForPreview)
+      final ProcessedResult result = await ImageProcessor.processForPreviewIsolate(
         sourceImage,
         _isFiltersEnabled ? _brightness : 1.0, 
         _isFiltersEnabled ? _contrast : 1.0, 
@@ -356,16 +379,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         _isPatternEnabled ? _patternRows : 1,
         _isPatternEnabled ? _patternSpacing : 0.0,
         _brush.isEnabled ? _brush.mask : null
-        );
-      final packed = await ImageProcessor.getPackedData(processed, _useDithering ? 128 : _threshold);
-
-      final uiImage = await ImageProcessor.toUiImage(processed);
+      );
 
       if (mounted) {
         setState(() {
           _previewImage?.dispose();
-          _previewImage = uiImage; // <-- Теперь храним ui.Image
-          _packedData = packed;
+          _previewImage = result.image; // Берем готовую картинку
+          _packedData = result.packedData; // Берем готовые байты для принтера
         });
       }
 
