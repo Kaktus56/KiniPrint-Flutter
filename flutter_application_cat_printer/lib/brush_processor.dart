@@ -3,6 +3,8 @@ import 'package:image/image.dart' as img;
 import 'dart:typed_data';
 import 'dart:math' as math;
 
+import 'app_defaults.dart';
+
 class BrushProcessor {
   img.Image? _mask;
   Uint8List? _cachedBytes;
@@ -12,11 +14,11 @@ class BrushProcessor {
 
   List<Offset> currentStroke = [];
   
-  bool isEnabled = false;
-  bool isLocked = false;
-  bool isEraser = false;
-  bool colorIsBlack = true;
-  double size = 5.0; 
+  bool isEnabled = AppDefaults.isBrushEnabled;
+  bool isLocked = AppDefaults.brushIsLocked;
+  bool isEraser = AppDefaults.brushIsEraser;
+  bool colorIsBlack = AppDefaults.brushColorIsBlack;
+  double size = AppDefaults.brushSize; 
 
   void init(int width, int height) {
     // Только запоминаем размеры. Маску создадим при первом штрихе.
@@ -27,14 +29,6 @@ class BrushProcessor {
       _cachedBytes = null;
       currentStroke.clear();
     }
-    /*if (_width == width && _height == height && _mask != null) return;
-    _width = width;
-    _height = height;
-    _mask = img.Image(width: width, height: height, numChannels: 4);
-    img.fill(_mask!, color: img.ColorRgba8(0, 0, 0, 0));
-    _cachedBytes = null;
-    currentStroke.clear();
-    */
   }
 
   // Убедимся, что маска существует

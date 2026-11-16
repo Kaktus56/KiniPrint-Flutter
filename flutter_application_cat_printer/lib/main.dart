@@ -16,12 +16,13 @@ import 'package:flutter/gestures.dart'; // ДЛЯ МЫШИ
 import 'dart:math' as math;
 
 // Импортируем наши новые модули
+import 'app_defaults.dart';
+import 'settings_manager.dart';
 import 'printer_manager.dart';
 import 'image_processor.dart';
 import 'text_processor.dart';
 import 'brush_processor.dart';
 import 'widgets.dart';
-import 'app_defaults.dart';
 
 void main() {
   runApp(const MyApp());
@@ -64,6 +65,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Uint8List? _packedData;
   
   bool _isProcessing = false;
+  Timer? _saveDebounce;
 
   // Настройки фильтров
   double _brightness = AppDefaults.brightness;
@@ -86,7 +88,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   double _cropBottom = AppDefaults.cropBottom;
   bool _flipH = AppDefaults.flipHorizontal;
   bool _flipV = AppDefaults.flipVertical;
-  bool _isCropEnabled = false;
 
   bool _isPatternEnabled = AppDefaults.isPatternEnabled;
   int _patternCols = AppDefaults.patternCols;
@@ -95,9 +96,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   double _fontSize = AppDefaults.fontSize;
 
-  bool _isTransformEnabled = true;
-  bool _isFiltersEnabled = true;
-  bool _isBinarizeEnabled = true;
+  bool _isCropEnabled = AppDefaults.isCropEnabled;
+  bool _isTransformEnabled = AppDefaults.isTransformEnabled;
+  bool _isFiltersEnabled = AppDefaults.isFiltersEnabled;
+  bool _isBinarizeEnabled = AppDefaults.isBinarizeEnabled;
   TextAlign _textAlign = TextAlign.left;
 
   // Кэш для текста
@@ -105,6 +107,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   double _lastFontSize = 0.0;
   TextAlign _lastAlign = TextAlign.left;
   img.Image? _cachedTextImage;
+
+  bool _settingsLoaded = false;
+  Map<String, bool> _expandedStates = {};
   
   int _currentMode = 0; 
   final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
@@ -163,7 +168,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
   
-  void _resetFilters() {
+  void _resetAll() {
     setState(() {
       _brightness = AppDefaults.brightness;
       _contrast = AppDefaults.contrast;
@@ -189,8 +194,28 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _patternCols = AppDefaults.patternCols;
       _patternRows = AppDefaults.patternRows;
       _patternSpacing = AppDefaults.patternSpacing;
+
+      _fontSize = AppDefaults.fontSize;
+
+      // Кисть
+      _brush.size = AppDefaults.brushSize;
+      _brush.colorIsBlack = AppDefaults.brushColorIsBlack;
+      _brush.isEraser = AppDefaults.brushIsEraser;
+      _brush.isLocked = AppDefaults.brushIsLocked;
+      _brush.clear();
+
+      // Раскрытие всех секций
+      _expandedStates = {};
     });
     _schedulePreviewUpdate();
+    _saveSettings(); // Сразу сохраняем сброс
+  }
+
+  void _saveSettingsDeferred() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 300), () {
+      _saveSettings();
+    });
   }
 
   @override
@@ -198,9 +223,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _requestPermissions();
+
+    // Загружаем настройки, потом восстанавливаем изображение
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initAsync();
+    });
+
+    /*
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _retrieveLostData();
     });
+    */
     HardwareKeyboard.instance.addHandler((event) {
       if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
         setState(() => _brush.isEraser = !_brush.isEraser);
@@ -210,8 +243,88 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _initAsync() async {
+    await _loadSettings();
+    await _retrieveLostData();
+  }
+
+  Future<void> _loadSettings() async {
+    final s = await SettingsManager.load();
+    if (!mounted) return;
+    setState(() {
+      _brightness = s['brightness'];
+      _contrast = s['contrast'];
+      _threshold = s['threshold'];
+      _useDithering = s['useDithering'];
+      _isWhiteBackground = s['isWhiteBackground'];
+      _rotation = s['rotation'];
+      _scale = s['scale'];
+      _invert = s['invert'];
+      _blur = s['blur'];
+      _sobel = s['sobel'];
+      _edgeEnhance = s['edgeEnhance'];
+      _offsetX = s['offsetX'];
+      _offsetY = s['offsetY'];
+      _cropLeft = s['cropLeft'];
+      _cropRight = s['cropRight'];
+      _cropTop = s['cropTop'];
+      _cropBottom = s['cropBottom'];
+      _flipH = s['flipH'];
+      _flipV = s['flipV'];
+      _isCropEnabled = s['isCropEnabled'];
+      _isPatternEnabled = s['isPatternEnabled'];
+      _patternCols = s['patternCols'];
+      _patternRows = s['patternRows'];
+      _patternSpacing = s['patternSpacing'];
+      _fontSize = s['fontSize'];
+      _isTransformEnabled = s['isTransformEnabled'];
+      _isFiltersEnabled = s['isFiltersEnabled'];
+      _isBinarizeEnabled = s['isBinarizeEnabled'];
+      _expandedStates = Map<String, bool>.from(s['expandedStates'] ?? {});
+      _settingsLoaded = true;
+    });
+  }
+
+  void _saveSettings() {
+    if (!_settingsLoaded) return;
+    SettingsManager.save({
+      'brightness': _brightness,
+      'contrast': _contrast,
+      'threshold': _threshold,
+      'useDithering': _useDithering,
+      'isWhiteBackground': _isWhiteBackground,
+      'rotation': _rotation,
+      'scale': _scale,
+      'invert': _invert,
+      'blur': _blur,
+      'sobel': _sobel,
+      'edgeEnhance': _edgeEnhance,
+      'offsetX': _offsetX,
+      'offsetY': _offsetY,
+      'cropLeft': _cropLeft,
+      'cropRight': _cropRight,
+      'cropTop': _cropTop,
+      'cropBottom': _cropBottom,
+      'flipH': _flipH,
+      'flipV': _flipV,
+      'isCropEnabled': _isCropEnabled,
+      'isPatternEnabled': _isPatternEnabled,
+      'patternCols': _patternCols,
+      'patternRows': _patternRows,
+      'patternSpacing': _patternSpacing,
+      'fontSize': _fontSize,
+      'isTransformEnabled': _isTransformEnabled,
+      'isFiltersEnabled': _isFiltersEnabled,
+      'isBinarizeEnabled': _isBinarizeEnabled,
+      'expandedStates': _expandedStates,
+    }).catchError((e) {
+      debugPrint('Ошибка сохранения настроек: $e');
+    });
+  }
+
   @override
   void dispose() {
+    _saveDebounce?.cancel();
     WidgetsBinding.instance.removeObserver(this); // <-- ОТКЛЮЧАЕМ ПРИ ЗАКРЫТИИ
     _previewDebounce?.cancel();
     super.dispose();
@@ -225,6 +338,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       if (mounted && _cachedOriginal != null && _currentMode == 0) {
         _updatePreview(); // Принудительный пересчет и перерисовка
       }
+    } else if (state == AppLifecycleState.paused) {
+      // Пользователь уходит в другое приложение (например, в галерею)
+      _saveSettings();
     }
   }
 
@@ -324,6 +440,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _previewRequestId = 0;
 
   Future<void> _updatePreview() async {
+    //_saveSettings();
+    _saveSettingsDeferred();
+
     // ЕСЛИ ФОТО НЕ ЗАГРУЖЕНО - ОЧИЩАЕМ ПРЕВЬЮ (а не выходим молча)
     if (_currentMode == 0 && _originalFile == null) {
       if (mounted && _previewImage != null) {
@@ -574,6 +693,40 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   icon: const Icon(Icons.south),
                   tooltip: 'Выдвинуть бумагу',
                 ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'Меню',
+                  onSelected: (value) {
+                    if (value == 'reset_all') {
+                      _resetAll();
+                    } else if (value == 'about') {
+                      showAboutDialog(
+                        context: context,
+                        applicationName: 'Cat Printer',
+                        applicationVersion: 'v1.0.0',
+                        applicationLegalese: 'Сделано с любовью для чековых принтеров.',
+                      );
+                    }
+                  },
+                  itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+                    const PopupMenuItem<String>(
+                      value: 'reset_all',
+                      child: ListTile(
+                        leading: Icon(Icons.restart_alt, color: Colors.red),
+                        title: Text('Сбросить всё'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'about',
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline),
+                        title: Text('О программе'),
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -623,15 +776,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Трансформация
           ExpandableSection(
             title: "Трансформация",
+            initiallyExpanded: _expandedStates['Трансформация'] ?? true,
+            onExpandChanged: (v) { 
+              _expandedStates['Трансформация'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _isTransformEnabled,
             onToggle: (v) { setState(() => _isTransformEnabled = v); _updatePreview(); },
             onReset: () { setState(() { 
-                _rotation = 0.0; 
-                _scale = 1.0; 
-                _offsetX = 0.0; 
-                _offsetY = 0.0; 
-                _flipH = false; 
-                _flipV = false;
+                _rotation = AppDefaults.rotation; 
+                _scale = AppDefaults.scale; 
+                _offsetX = AppDefaults.offsetX; 
+                _offsetY = AppDefaults.offsetY; 
+                _flipH = AppDefaults.flipHorizontal; 
+                _flipV = AppDefaults.flipVertical;
               }); _updatePreview(); },
             children: [
               _buildSlider("Поворот", _rotation, -180, 180, AppDefaults.rotation, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
@@ -654,11 +812,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Кроп, Сдвиг и Отражение
           ExpandableSection(
             title: "Обрезать",
+            initiallyExpanded: _expandedStates['Обрезать'] ?? true, // <-- ДОБАВИТЬ
+            onExpandChanged: (v) {
+              _expandedStates['Обрезать'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _isCropEnabled,
             onToggle: (v) { setState(() => _isCropEnabled = v); _updatePreview(); },
             onReset: () { 
               setState(() { 
-                _cropLeft = 0.0; _cropRight = 0.0; _cropTop = 0.0; _cropBottom = 0.0;  
+                _cropLeft = AppDefaults.cropLeft; 
+                _cropRight = AppDefaults.cropRight; 
+                _cropTop = AppDefaults.cropTop; 
+                _cropBottom = AppDefaults.cropBottom;  
               }); 
               _updatePreview(); 
             },
@@ -673,11 +839,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Паттерн (Сетка)
           ExpandableSection(
             title: "Паттерн (Сетка)",
+            initiallyExpanded: _expandedStates['Паттерн (Сетка)'] ?? true, // <-- ДОБАВИТЬ
+            onExpandChanged: (v) {
+              _expandedStates['Паттерн (Сетка)'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _isPatternEnabled,
             onToggle: (v) { setState(() => _isPatternEnabled = v); _updatePreview(); },
             onReset: () { 
               setState(() { 
-                _patternCols = 1; _patternRows = 1; _patternSpacing = 0.0; 
+                _patternCols = AppDefaults.patternCols; 
+                _patternRows = AppDefaults.patternRows; 
+                _patternSpacing = AppDefaults.patternSpacing; 
               }); 
               _updatePreview(); 
             },
@@ -746,9 +919,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Фильтры и Цвет
           ExpandableSection(
             title: "Цвет и Фильтры",
+            initiallyExpanded: _expandedStates['Цвет и Фильтры'] ?? true, // <-- ДОБАВИТЬ
+            onExpandChanged: (v) {
+              _expandedStates['Цвет и Фильтры'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _isFiltersEnabled,
             onToggle: (v) { setState(() => _isFiltersEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { _brightness = 1.0; _contrast = 1.0; _blur = 0.0; _sobel = 0.0; _invert = false; }); _updatePreview(); },
+            onReset: () { setState(() { 
+              _brightness = AppDefaults.brightness; 
+              _contrast = AppDefaults.contrast; 
+              _blur = AppDefaults.blur; 
+              _sobel = AppDefaults.sobel; 
+              _invert = AppDefaults.invert; 
+              }); _updatePreview(); },
             children: [
               _buildSlider("Яркость", _brightness, 0.0, 2.0, AppDefaults.brightness, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Контраст", _contrast, 0.0, 2.0, AppDefaults.contrast, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
@@ -775,6 +959,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Кисть
           ExpandableSection(
             title: "Кисть (Редактор)",
+            initiallyExpanded: _expandedStates['Кисть (Редактор)'] ?? true, // <-- ДОБАВИТЬ
+            onExpandChanged: (v) {
+              _expandedStates['Кисть (Редактор)'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _brush.isEnabled,
             onToggle: (v) { 
               setState(() => _brush.isEnabled = v); 
@@ -783,7 +972,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             },
             onReset: () { 
               setState(() { 
-                _brush.size = 5.0; _brush.colorIsBlack = true; _brush.isEraser = false; _brush.isLocked = false;
+                _brush.size = AppDefaults.brushSize; 
+                _brush.colorIsBlack = AppDefaults.brushColorIsBlack; 
+                _brush.isEraser = AppDefaults.brushIsEraser; 
+                _brush.isLocked = AppDefaults.brushIsLocked;
                 _brush.clear(); 
               }); 
               _updatePreview(); 
@@ -844,9 +1036,17 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           // СЕКЦИЯ: Бинаризация (Порог и Дизеринг)
           ExpandableSection(
             title: "Бинаризация (Печать)",
+            initiallyExpanded: _expandedStates['Бинаризация (Печать)'] ?? true, // <-- ДОБАВИТЬ
+            onExpandChanged: (v) {
+              _expandedStates['Бинаризация (Печать)'] = v;
+              _saveSettingsDeferred();
+            },
             isEnabled: _isBinarizeEnabled,
             onToggle: (v) { setState(() => _isBinarizeEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { _threshold = 128; _useDithering = false; }); _updatePreview(); },
+            onReset: () { setState(() { 
+              _threshold = AppDefaults.threshold; 
+              _useDithering = AppDefaults.useDithering; 
+              }); _updatePreview(); },
             children: [
               _buildSlider("Порог", _threshold.toDouble(), 0, 255, AppDefaults.threshold.toDouble(), (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
               SwitchListTile(

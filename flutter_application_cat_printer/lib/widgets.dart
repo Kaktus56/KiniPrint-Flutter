@@ -336,6 +336,8 @@ class ExpandableSection extends StatefulWidget {
   final ValueChanged<bool>? onToggle;
   final VoidCallback onReset;
   final List<Widget> children;
+  final bool initiallyExpanded;
+  final ValueChanged<bool>? onExpandChanged;
 
   const ExpandableSection({
     super.key,
@@ -344,6 +346,8 @@ class ExpandableSection extends StatefulWidget {
     this.onToggle,
     required this.onReset,
     required this.children,
+    this.initiallyExpanded = true,
+    this.onExpandChanged,
   });
 
   @override
@@ -354,6 +358,20 @@ class _ExpandableSectionState extends State<ExpandableSection> {
   bool _isExpanded = true;
 
   @override
+  void initState() {
+    super.initState();
+    _isExpanded = widget.initiallyExpanded;
+  }
+
+  @override
+  void didUpdateWidget(covariant ExpandableSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initiallyExpanded != oldWidget.initiallyExpanded) {
+      _isExpanded = widget.initiallyExpanded;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6.0),
@@ -362,7 +380,10 @@ class _ExpandableSectionState extends State<ExpandableSection> {
         children: [
           // Заголовок секции
           InkWell(
-            onTap: () => setState(() => _isExpanded = !_isExpanded),
+            onTap: () {
+              setState(() => _isExpanded = !_isExpanded);
+              widget.onExpandChanged?.call(_isExpanded);
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
               child: Row(
@@ -383,7 +404,6 @@ class _ExpandableSectionState extends State<ExpandableSection> {
                   // Кнопка сброса
                   IconButton(
                     icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
-                    
                     onPressed: widget.onReset,
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Сбросить',
