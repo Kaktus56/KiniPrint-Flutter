@@ -542,12 +542,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildFiltersPanel() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+  Widget _buildFiltersContent() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ... весь существующий Column, который был внутри _buildFiltersPanel ...
+        // (SegmentedButton, TextField, ExpandableSection-ы и т.д.)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8.0),
             child: Row(
@@ -625,52 +625,44 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             title: "Трансформация",
             isEnabled: _isTransformEnabled,
             onToggle: (v) { setState(() => _isTransformEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { _rotation = 0.0; _scale = 1.0; }); _updatePreview(); },
+            onReset: () { setState(() { 
+                _rotation = 0.0; 
+                _scale = 1.0; 
+                _offsetX = 0.0; 
+                _offsetY = 0.0; 
+                _flipH = false; 
+                _flipV = false;
+              }); _updatePreview(); },
             children: [
               _buildSlider("Поворот", _rotation, -180, 180, AppDefaults.rotation, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
+              const Divider(),
               _buildSlider("Масштаб", _scale, 0.1, 3.0, AppDefaults.scale, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
+              const Divider(),
+              _buildSlider("Сдвиг X", _offsetX, -200, 200, AppDefaults.offsetX, (v) { setState(() => _offsetX = v); _schedulePreviewUpdate(); }, decimals: 0),
+              _buildSlider("Сдвиг Y", _offsetY, -200, 200, AppDefaults.offsetY, (v) { setState(() => _offsetY = v); _schedulePreviewUpdate(); }, decimals: 0),
+              const Divider(),
+              FlipControl(
+                flipH: _flipH,
+                flipV: _flipV,
+                onFlipH: () { setState(() => _flipH = !_flipH); _updatePreview(); },
+                onFlipV: () { setState(() => _flipV = !_flipV); _updatePreview(); },
+              ),
+              const Divider(),
             ],
           ),
 
           // СЕКЦИЯ: Кроп, Сдвиг и Отражение
           ExpandableSection(
-            title: "Кроп и Позиция",
+            title: "Обрезать",
             isEnabled: _isCropEnabled,
             onToggle: (v) { setState(() => _isCropEnabled = v); _updatePreview(); },
             onReset: () { 
               setState(() { 
-                _cropLeft = 0.0; _cropRight = 0.0; _cropTop = 0.0; _cropBottom = 0.0; 
-                _offsetX = 0.0; _offsetY = 0.0; 
-                _flipH = false; _flipV = false; 
+                _cropLeft = 0.0; _cropRight = 0.0; _cropTop = 0.0; _cropBottom = 0.0;  
               }); 
               _updatePreview(); 
             },
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () { setState(() => _flipH = !_flipH); _updatePreview(); },
-                    icon: const Icon(Icons.flip, size: 16),
-                    label: const Text("По гориз."),
-                    style: ElevatedButton.styleFrom(backgroundColor: _flipH ? Colors.blue[100] : null),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () { setState(() => _flipV = !_flipV); _updatePreview(); },
-                    icon: Transform(
-                      transform: Matrix4.rotationZ(1.5708), // 90 градусов
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.flip, size: 16),
-                    ),
-                    label: const Text("По верт."),
-                    style: ElevatedButton.styleFrom(backgroundColor: _flipV ? Colors.blue[100] : null),
-                  ),
-                ],
-              ),
-              const Divider(),
-              _buildSlider("Сдвиг X", _offsetX, -200, 200, AppDefaults.offsetX, (v) { setState(() => _offsetX = v); _schedulePreviewUpdate(); }, decimals: 0),
-              _buildSlider("Сдвиг Y", _offsetY, -200, 200, AppDefaults.offsetY, (v) { setState(() => _offsetY = v); _schedulePreviewUpdate(); }, decimals: 0),
-              const Divider(),
               _buildSlider("Обрезка Слева", _cropLeft, 0.0, 0.8, AppDefaults.cropLeft, (v) { setState(() => _cropLeft = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Обрезка Справа", _cropRight, 0.0, 0.8, AppDefaults.cropRight, (v) { setState(() => _cropRight = v); _schedulePreviewUpdate(); }, decimals: 2),
               _buildSlider("Обрезка Сверху", _cropTop, 0.0, 0.8, AppDefaults.cropTop, (v) { setState(() => _cropTop = v); _schedulePreviewUpdate(); }, decimals: 2),
@@ -796,16 +788,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               }); 
               _updatePreview(); 
             },
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text("Блокировка рисования", style: TextStyle(fontWeight: FontWeight.bold)),
-                  Switch(
-                    value: _brush.isLocked, 
-                    onChanged: (v) => setState(() => _brush.isLocked = v),
-                  ),
-                ],
+            children: [         
+              LockControl(
+                isLocked: _brush.isLocked,
+                onToggle: (v) => setState(() => _brush.isLocked = v),
               ),
               _buildSlider("Размер кисти", _brush.size, 1.0, 30.0, 5.0, (v) { setState(() => _brush.size = v); /*_updatePreview();*/ }, decimals: 0),
               const SizedBox(height: 8),
@@ -871,7 +857,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             ],
           ),
         ],
-      ),
+    );
+  }
+
+  Widget _buildFiltersPanel() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(8),
+      child: _buildFiltersContent(),
     );
   }
 
@@ -954,11 +946,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: _isProcessing 
-                    ? const Center(child: CircularProgressIndicator())
-                    : _previewImage != null
-                      ? PixelImageWidget(image: _previewImage)
-                      : const SizedBox(),
+                  child: RepaintBoundary(
+                    child: _isProcessing 
+                      ? const Center(child: CircularProgressIndicator())
+                      : _previewImage != null
+                        ? PixelImageWidget(image: _previewImage)
+                        : const SizedBox(),
+                  ),
                 ),
                 
                 // Оверлей для плавного рисования
@@ -1221,124 +1215,128 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                     ],
                   );
                 } else {
-                  // Вид для телефона: Вертикальный скролл
-                  return SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        Container(
-                          height: 300,
+                  // Вид для телефона: предпросмотр закреплён сверху, остальное прокручивается
+                  final previewHeight = math.min(300.0, constraints.maxHeight * 0.45);
+                  
+                  return Column(
+                    children: [
+                      // 1. ЗАКРЕПЛЁННЫЙ ПРЕДПРОСМОТР
+                      SizedBox(
+                        height: previewHeight,
+                        child: Container(
                           color: Colors.grey[200],
-                          child: _buildImageArea(), // <-- ВЕРНУЛИ КАРТИНКУ
+                          child: _buildImageArea(),
                         ),
-                        
-                        _buildFiltersPanel(), // <-- ВЕРНУЛИ ФИЛЬТРЫ
-                        
-                        Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: ListenableBuilder(
-                            listenable: _printer,
-                            builder: (context, _) {
-                              // ЕСЛИ ИДЕТ ОТПРАВКА (Можно отменить)
-                              if (_printer.isTransmitting) {
+                      ),
+
+                      const Divider(height: 1, thickness: 1, color: Colors.black12),
+
+                      // 2. ПРОКРУЧИВАЕМЫЕ НАСТРОЙКИ + КНОПКА
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            children: [
+                              _buildFiltersContent(),  // ← без вложенного скролла
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),
+                                child: ListenableBuilder(
+                                  listenable: _printer,
+                                  builder: (context, _) {
+                                    if (_printer.isTransmitting) {
+                                      return SizedBox(
+                                        width: double.infinity,
+                                        height: 50,
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.red,
+                                            side: const BorderSide(color: Colors.red, width: 2),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          onPressed: () => _printer.cancelPrint(),
+                                          child: TweenAnimationBuilder<double>(
+                                            tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
+                                            duration: const Duration(milliseconds: 300),
+                                            curve: Curves.easeOut,
+                                            builder: (context, value, child) {
+                                              return Stack(
+                                                alignment: Alignment.center,
+                                                children: [
+                                                  FractionallySizedBox(
+                                                    widthFactor: value.clamp(0.0, 1.0),
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.red[100],
+                                                        borderRadius: BorderRadius.circular(5),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    "ОТПРАВКА: ${(value * 100).toInt()}% (СТОП)",
+                                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    } else if (_printer.isPrinterPrinting) {
+                                      return SizedBox(
+                                        width: double.infinity,
+                                        height: 50,
+                                        child: OutlinedButton(
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: Colors.blue,
+                                            side: const BorderSide(color: Colors.blue, width: 2),
+                                            padding: EdgeInsets.zero,
+                                          ),
+                                          onPressed: () {},
+                                          child: TweenAnimationBuilder<double>(
+                                            tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
+                                            duration: const Duration(milliseconds: 100),
+                                            curve: Curves.linear,
+                                            builder: (context, value, child) {
+                                              return Stack(
+                                                alignment: Alignment.center,
+                                                children: [
+                                                  FractionallySizedBox(
+                                                    widthFactor: value.clamp(0.0, 1.0),
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.blue[100],
+                                                        borderRadius: BorderRadius.circular(5),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    "ПЕЧАТЬ: ${(value * 100).toInt()}% (ЖДИТЕ...)",
+                                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    }
                                     return SizedBox(
                                       width: double.infinity,
                                       height: 50,
-                                      child: OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.red,
-                                          side: const BorderSide(color: Colors.red, width: 2),
-                                          padding: EdgeInsets.zero,
-                                        ),
-                                        onPressed: () {
-                                          _printer.cancelPrint();
-                                        },
-                                        // ВОТ ОНА, МАГИЯ ПЛАВНОСТИ
-                                        child: TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                          duration: const Duration(milliseconds: 300), // 300мс на плавное заполнение
-                                          curve: Curves.easeOut,
-                                          builder: (context, value, child) {
-                                            return Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                FractionallySizedBox(
-                                                  widthFactor: value.clamp(0.0, 1.0),
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.red[100],
-                                                      borderRadius: BorderRadius.circular(5),
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  "ОТПРАВКА: ${(value * 100).toInt()}% (СТОП)",
-                                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        ),
+                                      child: FilledButton.icon(
+                                        onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
+                                        icon: const Icon(Icons.print),
+                                        label: const Text("РАСПЕЧАТАТЬ"),
                                       ),
                                     );
-                                  } 
-                                  
-                                  // ЕСЛИ ПРИНТЕР ФИЗИЧЕСКИ ПЕЧАТАЕТ
-                                  else if (_printer.isPrinterPrinting) {
-                                    return SizedBox(
-                                      width: double.infinity,
-                                      height: 50,
-                                      child: OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.blue,
-                                          side: const BorderSide(color: Colors.blue, width: 2),
-                                          padding: EdgeInsets.zero,
-                                        ),
-                                        onPressed: () {
-                                          // Игнорируем нажатия
-                                        },
-                                        child: TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                          duration: const Duration(milliseconds: 100), // Чуть быстрее для таймера
-                                          curve: Curves.linear,
-                                          builder: (context, value, child) {
-                                            return Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                FractionallySizedBox(
-                                                  widthFactor: value.clamp(0.0, 1.0),
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.blue[100],
-                                                      borderRadius: BorderRadius.circular(5),
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  "ПЕЧАТЬ: ${(value * 100).toInt()}% (ЖДИТЕ...)",
-                                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  }
-                              // Обычная кнопка
-                              return SizedBox(
-                                width: double.infinity,
-                                height: 50,
-                                child: FilledButton.icon(
-                                  onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
-                                  icon: const Icon(Icons.print),
-                                  label: const Text("РАСПЕЧАТАТЬ"),
+                                  },
                                 ),
-                              );
-                            },
+                              ),
+                            ],
                           ),
-                        )
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   );
                 }
               },

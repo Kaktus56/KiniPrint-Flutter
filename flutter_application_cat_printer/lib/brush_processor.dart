@@ -19,16 +19,38 @@ class BrushProcessor {
   double size = 5.0; 
 
   void init(int width, int height) {
-    if (_width == width && _height == height && _mask != null) return;
+    // Только запоминаем размеры. Маску создадим при первом штрихе.
+    if (_width != width || _height != height) {
+      _width = width;
+      _height = height;
+      _mask = null;
+      _cachedBytes = null;
+      currentStroke.clear();
+    }
+    /*if (_width == width && _height == height && _mask != null) return;
     _width = width;
     _height = height;
     _mask = img.Image(width: width, height: height, numChannels: 4);
     img.fill(_mask!, color: img.ColorRgba8(0, 0, 0, 0));
     _cachedBytes = null;
     currentStroke.clear();
+    */
   }
 
-  img.Image? get mask => _mask;
+  // Убедимся, что маска существует
+  void _ensureMask() {
+    if (_mask == null) {
+      _mask = img.Image(width: _width, height: _height, numChannels: 4);
+      img.fill(_mask!, color: img.ColorRgba8(0, 0, 0, 0));
+    }
+  }
+
+  //img.Image? get mask => _mask;
+
+  img.Image? get mask {
+    _ensureMask();
+    return _mask;
+  }
 
   void clear() {
     if (_mask != null) {
@@ -46,7 +68,10 @@ class BrushProcessor {
   }
 
   void drawPoint(double cx, double cy, {bool? forceColorIsBlack}) {
-    if (_mask == null || isLocked) return;
+    //if (_mask == null || isLocked) return;
+    if (isLocked) return;
+    // Создаём маску при первом штрихе
+    _ensureMask();
     
     int colorVal = (forceColorIsBlack ?? colorIsBlack) ? 0 : 255;
     int r = size.round();

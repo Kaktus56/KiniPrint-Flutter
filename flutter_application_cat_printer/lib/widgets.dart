@@ -120,6 +120,95 @@ class BrushOverlayPainter extends CustomPainter {
 }
 
 // ==========================================
+// УПРАВЛЕНИЕ ОТРАЖЕНИЕМ (FLIP)
+// ==========================================
+class FlipControl extends StatelessWidget {
+  final bool flipH;
+  final bool flipV;
+  final VoidCallback onFlipH;
+  final VoidCallback onFlipV;
+
+  const FlipControl({
+    super.key,
+    required this.flipH,
+    required this.flipV,
+    required this.onFlipH,
+    required this.onFlipV,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text("Отразить", style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            IconButton.filledTonal(
+              iconSize: 32, // Крупная иконка
+              onPressed: onFlipH,
+              icon: const Icon(Icons.flip),
+              style: IconButton.styleFrom(
+                backgroundColor: flipH ? Colors.blue[100] : Colors.grey[200],
+                foregroundColor: flipH ? Colors.blue[800] : Colors.black87,
+              ),
+            ),
+            IconButton.filledTonal(
+              iconSize: 32,
+              onPressed: onFlipV,
+              icon: Transform(
+                transform: Matrix4.rotationZ(1.5708), // 90 градусов
+                alignment: Alignment.center,
+                child: Icon(Icons.flip),
+              ),
+              style: IconButton.styleFrom(
+                backgroundColor: flipV ? Colors.blue[100] : Colors.grey[200],
+                foregroundColor: flipV ? Colors.blue[800] : Colors.black87,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+// ==========================================
+// КНОПКА БЛОКИРОВКИ РИСОВАНИЯ
+// ==========================================
+class LockControl extends StatelessWidget {
+  final bool isLocked;
+  final ValueChanged<bool> onToggle;
+
+  const LockControl({
+    super.key,
+    required this.isLocked,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text("Блокировка", style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        IconButton.filledTonal(
+          onPressed: () => onToggle(!isLocked),
+          icon: Icon(isLocked ? Icons.lock : Icons.lock_open),
+          iconSize: 24,
+          style: IconButton.styleFrom(
+            backgroundColor: isLocked ? Colors.red[100] : Colors.grey[200],
+            foregroundColor: isLocked ? Colors.red[800] : Colors.black87,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ==========================================
 // ОБНОВЛЕННЫЙ СЛАЙДЕР С КНОПКОЙ СБРОСА
 // ==========================================
 class PreciseSlider extends StatefulWidget {
@@ -194,14 +283,14 @@ class _PreciseSliderState extends State<PreciseSlider> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(child: Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13))),
+              Expanded(child: Text(widget.label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14))),
               SizedBox(
                 width: 50,
                 height: 26,
                 child: TextField(
                   controller: _controller,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontSize: 13),
+                  style: const TextStyle(fontSize: 14),
                   decoration: const InputDecoration(
                     contentPadding: EdgeInsets.only(bottom: 8, right: 4),
                     isDense: true,
