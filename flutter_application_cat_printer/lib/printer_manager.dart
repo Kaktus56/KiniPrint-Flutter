@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_defaults.dart';
+
 class PrinterManager extends ChangeNotifier {
   BluetoothDevice? _device;
   BluetoothCharacteristic? _char01;
@@ -89,7 +91,7 @@ class PrinterManager extends ChangeNotifier {
       }
     });
     try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: BleDefaults.scanTimeoutSeconds));
     } catch (e) {
       debugPrint('Ошибка сканирования: $e');
     } finally {
@@ -122,8 +124,8 @@ class PrinterManager extends ChangeNotifier {
     
     try {
       await FlutterBluePlus.stopScan();
-      await device.connect(license: License.nonprofit, timeout: const Duration(seconds: 10));
-      await Future.delayed(const Duration(milliseconds: 500));
+      await device.connect(license: License.nonprofit, timeout: const Duration(seconds: BleDefaults.connectTimeoutSeconds));
+      await Future.delayed(const Duration(milliseconds: BleDefaults.connectSettleMs));
 
       var services = await device.discoverServices();
       BluetoothCharacteristic? char02;
@@ -171,7 +173,7 @@ class PrinterManager extends ChangeNotifier {
       });
 
       _batteryTimer?.cancel();
-      _batteryTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _batteryTimer = Timer.periodic(const Duration(seconds: BleDefaults.batteryPollSeconds), (_) {
         if (_isConnected && _char01 != null) {
           _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
         }
@@ -220,8 +222,12 @@ class PrinterManager extends ChangeNotifier {
   // Принтер «просыпается» не сразу, поэтому одно окно часто пустое.
   // Делаем несколько окон с паузами; нашли — выходим досрочно.
 
-  final attempts = manual ? 4 : 2;
-  const windowSeconds = 6;
+  //final attempts = manual ? 4 : 2;
+  //const windowSeconds = 6;
+
+  final attempts = manual ? BleDefaults.reconnectAttempts : BleDefaults.autoConnectAttempts;
+  final windowSeconds = manual ? BleDefaults.reconnectWindowSeconds : BleDefaults.autoConnectWindowSeconds;
+
 
   //BluetoothDevice? target;
   try {
@@ -234,7 +240,7 @@ class PrinterManager extends ChangeNotifier {
         debugPrint('Подключение не удалось, пробуем снова.');
       }
       if (i < attempts) {
-        await Future.delayed(const Duration(seconds: 1));
+        await Future.delayed(const Duration(seconds: BleDefaults.retryPauseSeconds));
       }
     }
     debugPrint('Принтер $lastId не найден после $attempts попыток.');

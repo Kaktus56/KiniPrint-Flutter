@@ -50,3 +50,28 @@ class AppDefaults {
   // Настройки текста
   static const double fontSize = 24.0;
 }
+
+// BLE behavior tuning. Protocol bytes belong to the protocol layer, not here.
+// Total reconnect budget = attempts * window + (attempts - 1) * pause.
+class BleDefaults {
+  // Auto-connect at startup / when adapter turns on (runs in background)
+  static const int autoConnectAttempts = 5;
+  static const int autoConnectWindowSeconds = 6;
+
+  // Manual reconnect (refresh button in the status bar)
+  static const int reconnectAttempts = 2; // 4;
+  static const int reconnectWindowSeconds = 15; // 6;
+
+  // Pause between scan windows
+  static const int retryPauseSeconds = 1;
+
+  // Manual scan in the device list dialog
+  static const int scanTimeoutSeconds = 10;
+
+  // Connection
+  static const int connectTimeoutSeconds = 10;
+  static const int connectSettleMs = 500;
+
+  // Battery polling while connected
+  static const int batteryPollSeconds = 30;
+}
