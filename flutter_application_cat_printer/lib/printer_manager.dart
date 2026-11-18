@@ -34,11 +34,22 @@ class PrinterManager extends ChangeNotifier {
   bool get isPrinterPrinting => _isPrinterPrinting;
 
   bool _isAutoConnecting = false;
+  bool get isAutoConnecting => _isAutoConnecting;
+  bool _isConnecting = false;
+  bool _autoConnectEnabled = true;
+  bool get autoConnectEnabled => _autoConnectEnabled;
+
+  StreamSubscription<BluetoothAdapterState>? _adapterSub;
+  StreamSubscription<List<ScanResult>>? _scanSub;
+  StreamSubscription<BluetoothConnectionState>? _connSub;
+  StreamSubscription<List<int>>? _notifySub;
 
   PrinterManager() { _initBluetooth(); }
 
-  void _initBluetooth() {
-    FlutterBluePlus.adapterState.listen((state) {
+  Future<void> _initBluetooth() async {
+    final prefs = await SharedPreferences.getInstance();
+    _autoConnectEnabled = prefs.getBool('auto_connect_enabled') ?? true;
+    _adapterSub = FlutterBluePlus.adapterState.listen((state) {
       _btState = state;
       if (state != BluetoothAdapterState.on) {
         _isConnected = false;
@@ -47,33 +58,68 @@ class PrinterManager extends ChangeNotifier {
         _char03 = null;
         _device = null;
       } else {
-      // Если Bluetooth включился, пробуем автоподключение
-      _tryAutoConnect();
+        // Если Bluetooth включился, пробуем автоподключение
+        _tryAutoConnect();
       }
       notifyListeners();
     });
   }
 
+  // API для будущего окна настроек
+  Future<void> setAutoConnectEnabled(bool value) async {
+    _autoConnectEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('auto_connect_enabled', value);
+    notifyListeners();
+    if (value) _tryAutoConnect();
+  }
+
   Future<void> startScan() async {
     if (_btState != BluetoothAdapterState.on) return;
-    
+    if (_isAutoConnecting || _isConnecting) return;
+    await _scanSub?.cancel();
+    //_scanResults = [];
     _isScanning = true;
-    _scanResults = [];
     notifyListeners();
-
-    FlutterBluePlus.onScanResults.listen((results) {
+    _scanSub = FlutterBluePlus.onScanResults.listen((results) {
       if (results.isNotEmpty) {
-        _scanResults = results;
+        //_scanResults = results;
+        _mergeScanResults(results);
         notifyListeners();
       }
     });
+    try {
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
+    } catch (e) {
+      debugPrint('Ошибка сканирования: $e');
+    } finally {
+      await _scanSub?.cancel();
+      _scanSub = null;
+      _isScanning = false;
+      notifyListeners();
+    }
+  }
 
-    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
-    _isScanning = false;
-    notifyListeners();
+  void _mergeScanResults(List<ScanResult> fresh) {
+    final merged = <String, ScanResult>{
+      for (final r in _scanResults) r.device.remoteId.str: r,
+    };
+    for (final r in fresh) {
+      merged[r.device.remoteId.str] = r; // свежий результат перезаписывает старый
+    }
+    _scanResults = merged.values.toList()
+      ..sort((a, b) => b.rssi.compareTo(a.rssi)); // сильный сигнал сверху
   }
 
   Future<bool> connect(BluetoothDevice device) async {
+    if (_isConnecting) {
+      debugPrint('connect: уже идёт подключение — вызов проигнорирован.');
+      return false;
+    }
+    _isConnecting = true;
+
+    final sw = Stopwatch()..start();
+    
     try {
       await FlutterBluePlus.stopScan();
       await device.connect(license: License.nonprofit, timeout: const Duration(seconds: 10));
@@ -95,7 +141,9 @@ class PrinterManager extends ChangeNotifier {
 
       if (char02 != null) {
         await char02.setNotifyValue(true);
-        char02.onValueReceived.listen(_parsePrinterResponse);
+        //char02.onValueReceived.listen(_parsePrinterResponse);
+        await _notifySub?.cancel();
+        _notifySub = char02.onValueReceived.listen(_parsePrinterResponse);
       }
 
       // Инициализация MXW01
@@ -109,7 +157,9 @@ class PrinterManager extends ChangeNotifier {
       _isConnected = true;
 
       // Слушаем состояние подключения
-      device.connectionState.listen((BluetoothConnectionState state) {
+      await _connSub?.cancel();
+      _connSub = device.connectionState.listen((BluetoothConnectionState state) {
+      //device.connectionState.listen((BluetoothConnectionState state) {
         if (state == BluetoothConnectionState.disconnected) {
           debugPrint('Принтер отключен.');
           _isConnected = false;
@@ -132,58 +182,101 @@ class PrinterManager extends ChangeNotifier {
       await prefs.setString('last_printer_name', device.advName);
 
       notifyListeners();
+      debugPrint('Подключено: ${device.remoteId.str} за ${sw.elapsedMilliseconds} мс');
       return true;
     } catch (e) {
-      debugPrint('Ошибка подключения: $e');
+      debugPrint('Ошибка подключения (${sw.elapsedMilliseconds} мс): $e');
+      try { await device.disconnect(); } catch (_) {}
       _isConnected = false;
       _char01 = null;
       _char03 = null;
       _device = null;
       notifyListeners();
       return false;
+    } finally {
+      _isConnecting = false;
     }
   }
 
-  Future<void> _tryAutoConnect() async {
-    final prefs = await SharedPreferences.getInstance();
-    String? lastId = prefs.getString('last_printer_id');
-    
-    if (lastId == null) return; // Если мы еще ничего не подключали, выходим
+  Future<bool> _tryAutoConnect({bool manual = false}) async {
+  if (!manual && !_autoConnectEnabled) return false;
+  if (_isConnected) return false;
+  if (_isAutoConnecting || _isScanning) {
+    debugPrint('Подключение/скан уже идёт — повторный вызов проигнорирован.');
+    return false;
+  }
+  if (_btState != BluetoothAdapterState.on) return false;
 
-    debugPrint('Попытка автоподключения к $lastId...');
-    
-    // Делаем короткое сканирование (5 секунд), чтобы найти этот ID
+  final prefs = await SharedPreferences.getInstance();
+  final lastId = prefs.getString('last_printer_id');
+  if (lastId == null) return false;
+
+  //final scanSeconds = manual ? 15 : 5;
+  //debugPrint('Поиск принтера $lastId (${scanSeconds}с, manual=$manual)...');
+  _isAutoConnecting = true;
+  //_isScanning = true;
+  notifyListeners();
+
+  // Принтер «просыпается» не сразу, поэтому одно окно часто пустое.
+  // Делаем несколько окон с паузами; нашли — выходим досрочно.
+
+  final attempts = manual ? 4 : 2;
+  const windowSeconds = 6;
+
+  //BluetoothDevice? target;
+  try {
+    for (int i = 1; i <= attempts; i++) {
+      debugPrint('Поиск принтера $lastId: попытка $i/$attempts (${windowSeconds}с)...');
+      final target = await _scanForPrinter(lastId, windowSeconds);
+      if (target != null) {
+        debugPrint('Принтер найден, подключаемся...');
+        if (await connect(target)) return true;
+        debugPrint('Подключение не удалось, пробуем снова.');
+      }
+      if (i < attempts) {
+        await Future.delayed(const Duration(seconds: 1));
+      }
+    }
+    debugPrint('Принтер $lastId не найден после $attempts попыток.');
+    return false;
+  }
+  finally {
+    _isAutoConnecting = false;
+    _isScanning = false;
+    await _scanSub?.cancel();
+    _scanSub = null;
+    notifyListeners();
+  }
+}
+
+  Future<BluetoothDevice?> _scanForPrinter(String lastId, int windowSeconds) async {
     _isScanning = true;
     notifyListeners();
-
-    FlutterBluePlus.onScanResults.listen((results) async {
-      for (var r in results) {
+    BluetoothDevice? target;
+    await _scanSub?.cancel();
+    _scanSub = FlutterBluePlus.onScanResults.listen((results) {
+      if (target != null) return;
+      for (final r in results) {
         if (r.device.remoteId.str == lastId) {
-          debugPrint('Нашли наш принтер! Подключаемся...');
-          await FlutterBluePlus.stopScan();
-          _isScanning = false;
-          notifyListeners();
-          
-          // Вызываем наш обычный метод connect
-          await connect(r.device);
-          return;
+          target = r.device;
+          FlutterBluePlus.stopScan();
+          break;
         }
       }
     });
-
-    await FlutterBluePlus.startScan(timeout: const Duration(seconds: 5));
+    try {
+      await FlutterBluePlus.startScan(timeout: Duration(seconds: windowSeconds));
+    } catch (e) {
+      debugPrint('Ошибка сканирования: $e');
+    }
+    await _scanSub?.cancel();
+    _scanSub = null;
     _isScanning = false;
     notifyListeners();
+    return target;
   }
 
-  Future<void> reconnect() async {
-    final prefs = await SharedPreferences.getInstance();
-    String? lastId = prefs.getString('last_printer_id');
-    if (lastId != null) {
-      // Просто вызываем нашу функцию автоподключения
-      _tryAutoConnect();
-    }
-  }
+  Future<bool> reconnect() => _tryAutoConnect(manual: true);
 
   void _parsePrinterResponse(List<int> data) {
     if (data.length < 6) return; // Слишком короткий пакет
@@ -229,7 +322,7 @@ class PrinterManager extends ChangeNotifier {
       _printProgress = 0.0;
       notifyListeners();
     }
-    /*
+    
     if (data.length > 9 && data[2] == 0xA1) {
       int level = data[9];
       if (level >= 0 && level <= 100) {
@@ -237,7 +330,7 @@ class PrinterManager extends ChangeNotifier {
         notifyListeners();
       }
     }
-    */
+    
   }
 
   bool _isCancelled = false;
@@ -414,5 +507,15 @@ class PrinterManager extends ChangeNotifier {
   }
   List<int> _makeCommandSimple(int cmd, List<int> payload) {
     return [0x22, 0x21, cmd, 0x00, payload.length & 0xFF, (payload.length >> 8) & 0xFF, ...payload, 0x00, 0x00];
+  }
+
+  @override
+  void dispose() {
+    _batteryTimer?.cancel();
+    _adapterSub?.cancel();
+    _scanSub?.cancel();
+    _connSub?.cancel();
+    _notifySub?.cancel();
+    super.dispose();
   }
 }

@@ -59,6 +59,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final BrushProcessor _brush = BrushProcessor();
   Offset? _hoverPos; // Для курсора мыши
   bool _isDrawing = false;
+  late final bool Function(KeyEvent) _eraserKeyHandler;
   
   File? _originalFile;
   ui.Image? _previewImage;
@@ -195,14 +196,22 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _patternRows = AppDefaults.patternRows;
       _patternSpacing = AppDefaults.patternSpacing;
 
-      _fontSize = AppDefaults.fontSize;
-
       // Кисть
       _brush.size = AppDefaults.brushSize;
       _brush.colorIsBlack = AppDefaults.brushColorIsBlack;
       _brush.isEraser = AppDefaults.brushIsEraser;
       _brush.isLocked = AppDefaults.brushIsLocked;
       _brush.clear();
+
+      _fontSize = AppDefaults.fontSize;
+
+      _isTransformEnabled = AppDefaults.isTransformEnabled;
+      _isFiltersEnabled = AppDefaults.isFiltersEnabled;
+      _isBinarizeEnabled = AppDefaults.isBinarizeEnabled;
+      _isCropEnabled = AppDefaults.isCropEnabled;
+      _isPatternEnabled = AppDefaults.isPatternEnabled;
+      _brush.isEnabled = AppDefaults.isBrushEnabled;
+      _textAlign = TextAlign.left;
 
       // Раскрытие всех секций
       _expandedStates = {};
@@ -229,11 +238,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _initAsync();
     });
 
+    _eraserKeyHandler = (event) {
+    if (event is KeyDownEvent &&
+      event.logicalKey == LogicalKeyboardKey.keyE &&
+      _currentMode == 0 &&
+      _brush.isEnabled) {
+        setState(() => _brush.isEraser = !_brush.isEraser);
+        return true;
+      }
+    return false;
+    };
+    HardwareKeyboard.instance.addHandler(_eraserKeyHandler);
+
     /*
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _retrieveLostData();
-    });
-    */
     HardwareKeyboard.instance.addHandler((event) {
       if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
         setState(() => _brush.isEraser = !_brush.isEraser);
@@ -241,6 +258,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       }
       return false;
     });
+    */
   }
 
   Future<void> _initAsync() async {
@@ -325,8 +343,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _saveDebounce?.cancel();
+    _saveSettings();
     WidgetsBinding.instance.removeObserver(this); // <-- ОТКЛЮЧАЕМ ПРИ ЗАКРЫТИИ
+    HardwareKeyboard.instance.removeHandler(_eraserKeyHandler);
     _previewDebounce?.cancel();
+    _printer.dispose();
     super.dispose();
   }
 
@@ -985,7 +1006,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 isLocked: _brush.isLocked,
                 onToggle: (v) => setState(() => _brush.isLocked = v),
               ),
-              _buildSlider("Размер кисти", _brush.size, 1.0, 30.0, 5.0, (v) { setState(() => _brush.size = v); /*_updatePreview();*/ }, decimals: 0),
+              _buildSlider("Размер кисти", _brush.size, AppDefaults.brushMinSize, AppDefaults.brushMaxSize, AppDefaults.brushSize, (v) { setState(() => _brush.size = v); }, decimals: 0),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,

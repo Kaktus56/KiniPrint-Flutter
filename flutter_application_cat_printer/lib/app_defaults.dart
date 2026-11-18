@@ -39,6 +39,8 @@ class AppDefaults {
   static const bool brushIsEraser = false;
   static const bool brushColorIsBlack = true;
   static const double brushSize = 5.0; 
+  static const double brushMinSize = 1.0;
+  static const double brushMaxSize = 30.0;
 
   // Бинаризация
   static const bool isBinarizeEnabled = true;
