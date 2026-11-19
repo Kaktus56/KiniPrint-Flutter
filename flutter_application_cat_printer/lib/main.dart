@@ -23,6 +23,7 @@ import 'image_processor.dart';
 import 'text_processor.dart';
 import 'brush_processor.dart';
 import 'widgets.dart';
+import 'app_state.dart';
 
 void main() {
   runApp(const MyApp());
@@ -53,183 +54,96 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  final PrinterManager _printer = PrinterManager();
-  final ImagePicker _picker = ImagePicker();
-  
-  final BrushProcessor _brush = BrushProcessor();
-  Offset? _hoverPos; // Для курсора мыши
-  bool _isDrawing = false;
-  late final bool Function(KeyEvent) _eraserKeyHandler;
-  
-  File? _originalFile;
-  ui.Image? _previewImage;
-  Uint8List? _packedData;
-  
-  bool _isProcessing = false;
-  Timer? _saveDebounce;
+    final PrinterManager _printer = PrinterManager();
+    final AppState _state = AppState();
 
-  // Настройки фильтров
-  double _brightness = AppDefaults.brightness;
-  double _contrast = AppDefaults.contrast;
-  int _threshold = AppDefaults.threshold;
-  bool _useDithering = AppDefaults.useDithering;
-  bool _isWhiteBackground = AppDefaults.isWhiteBackground;
-  double _rotation = AppDefaults.rotation;
-  double _scale = AppDefaults.scale;
-  bool _invert = AppDefaults.invert;
-  double _blur = AppDefaults.blur;
-  double _sobel = AppDefaults.sobel;
-  bool _edgeEnhance = AppDefaults.edgeEnhance;
+    // Локальное состояние UI (остаётся в виджете)
+    Offset? _hoverPos;
+    bool _isDrawing = false;
+    late final bool Function(KeyEvent) _eraserKeyHandler;
 
-  double _offsetX = AppDefaults.offsetX;
-  double _offsetY = AppDefaults.offsetY;
-  double _cropLeft = AppDefaults.cropLeft;
-  double _cropRight = AppDefaults.cropRight;
-  double _cropTop = AppDefaults.cropTop;
-  double _cropBottom = AppDefaults.cropBottom;
-  bool _flipH = AppDefaults.flipHorizontal;
-  bool _flipV = AppDefaults.flipVertical;
+    // --- Переходные аксессоры: состояние теперь в AppState.
+    // Исчезнут на шаге 2 при выносе виджетов. Тело UI не меняется. ---
+    BrushProcessor get _brush => _state.brush;
+    TextEditingController get _textController => _state.textController;
+    ui.Image? get _previewImage => _state.previewImage;
+    Uint8List? get _packedData => _state.packedData;
+    bool get _isProcessing => _state.isProcessing;
+    img.Image? get _cachedOriginal => _state.cachedOriginal;
+    img.Image? get activeSourceImage => _state.activeSourceImage;
 
-  bool _isPatternEnabled = AppDefaults.isPatternEnabled;
-  int _patternCols = AppDefaults.patternCols;
-  int _patternRows = AppDefaults.patternRows;
-  double _patternSpacing = AppDefaults.patternSpacing;
+    Map<String, bool> get _expandedStates => _state.expandedStates;
+    set _expandedStates(Map<String, bool> v) => _state.expandedStates = v;
+    int get _currentMode => _state.currentMode;
+    set _currentMode(int v) => _state.currentMode = v;
+    TextAlign get _textAlign => _state.textAlign;
+    set _textAlign(TextAlign v) => _state.textAlign = v;
 
-  double _fontSize = AppDefaults.fontSize;
+    double get _brightness => _state.brightness;
+    set _brightness(double v) => _state.brightness = v;
+    double get _contrast => _state.contrast;
+    set _contrast(double v) => _state.contrast = v;
+    int get _threshold => _state.threshold;
+    set _threshold(int v) => _state.threshold = v;
+    bool get _useDithering => _state.useDithering;
+    set _useDithering(bool v) => _state.useDithering = v;
+    bool get _isWhiteBackground => _state.isWhiteBackground;
+    set _isWhiteBackground(bool v) => _state.isWhiteBackground = v;
+    double get _rotation => _state.rotation;
+    set _rotation(double v) => _state.rotation = v;
+    double get _scale => _state.scale;
+    set _scale(double v) => _state.scale = v;
+    bool get _invert => _state.invert;
+    set _invert(bool v) => _state.invert = v;
+    double get _blur => _state.blur;
+    set _blur(double v) => _state.blur = v;
+    double get _sobel => _state.sobel;
+    set _sobel(double v) => _state.sobel = v;
+    bool get _edgeEnhance => _state.edgeEnhance;
+    set _edgeEnhance(bool v) => _state.edgeEnhance = v;
+    double get _offsetX => _state.offsetX;
+    set _offsetX(double v) => _state.offsetX = v;
+    double get _offsetY => _state.offsetY;
+    set _offsetY(double v) => _state.offsetY = v;
+    double get _cropLeft => _state.cropLeft;
+    set _cropLeft(double v) => _state.cropLeft = v;
+    double get _cropRight => _state.cropRight;
+    set _cropRight(double v) => _state.cropRight = v;
+    double get _cropTop => _state.cropTop;
+    set _cropTop(double v) => _state.cropTop = v;
+    double get _cropBottom => _state.cropBottom;
+    set _cropBottom(double v) => _state.cropBottom = v;
+    bool get _flipH => _state.flipH;
+    set _flipH(bool v) => _state.flipH = v;
+    bool get _flipV => _state.flipV;
+    set _flipV(bool v) => _state.flipV = v;
+    bool get _isPatternEnabled => _state.isPatternEnabled;
+    set _isPatternEnabled(bool v) => _state.isPatternEnabled = v;
+    int get _patternCols => _state.patternCols;
+    set _patternCols(int v) => _state.patternCols = v;
+    int get _patternRows => _state.patternRows;
+    set _patternRows(int v) => _state.patternRows = v;
+    double get _patternSpacing => _state.patternSpacing;
+    set _patternSpacing(double v) => _state.patternSpacing = v;
+    double get _fontSize => _state.fontSize;
+    set _fontSize(double v) => _state.fontSize = v;
+    bool get _isCropEnabled => _state.isCropEnabled;
+    set _isCropEnabled(bool v) => _state.isCropEnabled = v;
+    bool get _isTransformEnabled => _state.isTransformEnabled;
+    set _isTransformEnabled(bool v) => _state.isTransformEnabled = v;
+    bool get _isFiltersEnabled => _state.isFiltersEnabled;
+    set _isFiltersEnabled(bool v) => _state.isFiltersEnabled = v;
+    bool get _isBinarizeEnabled => _state.isBinarizeEnabled;
+    set _isBinarizeEnabled(bool v) => _state.isBinarizeEnabled = v;
 
-  bool _isCropEnabled = AppDefaults.isCropEnabled;
-  bool _isTransformEnabled = AppDefaults.isTransformEnabled;
-  bool _isFiltersEnabled = AppDefaults.isFiltersEnabled;
-  bool _isBinarizeEnabled = AppDefaults.isBinarizeEnabled;
-  TextAlign _textAlign = TextAlign.left;
-
-  // Кэш для текста
-  String _lastText = "";
-  double _lastFontSize = 0.0;
-  TextAlign _lastAlign = TextAlign.left;
-  img.Image? _cachedTextImage;
-
-  bool _settingsLoaded = false;
-  Map<String, bool> _expandedStates = {};
-  
-  int _currentMode = 0; 
-  final TextEditingController _textController = TextEditingController(text: "Привет, Cat Printer!\nЭто тестовый чек.");
-
-  img.Image? _cachedOriginal;
-  Timer? _previewDebounce;
-
-  img.Image? get activeSourceImage => _currentMode == 0 ? _cachedOriginal : _cachedTextImage;
-
-  Future<void> _pickImage() async {
-
-    // ЖЕСТКАЯ ОЧИСТКА ПЕРЕД ВЫБОРОМ
-    PaintingBinding.instance.imageCache.clear(); // Очищаем кэш картинок Flutter
-    PaintingBinding.instance.imageCache.clearLiveImages();
-    
-    if (mounted) {
-      setState(() {
-        _previewImage?.dispose();
-        _previewImage = null;
-        _packedData = null;
-        _cachedOriginal = null;
-        _cachedTextImage = null;
-        _originalFile = null;
-        _brush.clear();
-      });
-    }
-
-    // Даем ОС время освободить ресурсы
-    await Future.delayed(const Duration(milliseconds: 300));
-
-    try {
-      final XFile? file = await _picker.pickImage(source: ImageSource.gallery);
-      if (file != null) {
-        final bytes = await file.readAsBytes();
-
-        _cachedOriginal = await ImageProcessor.decodeAndResize(bytes);
-
-        if (!mounted) return;
-        setState(() {
-          _originalFile = File(file.path);
-          _currentMode = 0; // Принудительно переключаем на фото
-        });
-
-        if (_cachedOriginal != null) {
-          _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
-        }
-        _updatePreview();
-      }
-    } catch (e) {
-      debugPrint('Ошибка выбора изображения: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ошибка загрузки. Попробуйте другое фото.')),
-        );
-      }
-    }
-  }
-  
-  void _resetAll() {
-    setState(() {
-      _brightness = AppDefaults.brightness;
-      _contrast = AppDefaults.contrast;
-      _threshold = AppDefaults.threshold;
-      _useDithering = AppDefaults.useDithering;
-      _isWhiteBackground = AppDefaults.isWhiteBackground;
-      _rotation = AppDefaults.rotation;
-      _scale = AppDefaults.scale;
-      _invert = AppDefaults.invert;
-      _blur = AppDefaults.blur;
-      _sobel = AppDefaults.sobel;
-      _edgeEnhance = AppDefaults.edgeEnhance;
-
-      _offsetX = AppDefaults.offsetX;
-      _offsetY = AppDefaults.offsetY;
-      _cropLeft = AppDefaults.cropLeft;
-      _cropRight = AppDefaults.cropRight;
-      _cropTop = AppDefaults.cropTop;
-      _cropBottom = AppDefaults.cropBottom;
-      _flipH = AppDefaults.flipHorizontal;
-      _flipV = AppDefaults.flipVertical;
-
-      _patternCols = AppDefaults.patternCols;
-      _patternRows = AppDefaults.patternRows;
-      _patternSpacing = AppDefaults.patternSpacing;
-
-      // Кисть
-      _brush.size = AppDefaults.brushSize;
-      _brush.colorIsBlack = AppDefaults.brushColorIsBlack;
-      _brush.isEraser = AppDefaults.brushIsEraser;
-      _brush.isLocked = AppDefaults.brushIsLocked;
-      _brush.clear();
-
-      _fontSize = AppDefaults.fontSize;
-
-      _isTransformEnabled = AppDefaults.isTransformEnabled;
-      _isFiltersEnabled = AppDefaults.isFiltersEnabled;
-      _isBinarizeEnabled = AppDefaults.isBinarizeEnabled;
-      _isCropEnabled = AppDefaults.isCropEnabled;
-      _isPatternEnabled = AppDefaults.isPatternEnabled;
-      _brush.isEnabled = AppDefaults.isBrushEnabled;
-      _textAlign = TextAlign.left;
-
-      // Раскрытие всех секций
-      _expandedStates = {};
-    });
-    _schedulePreviewUpdate();
-    _saveSettings(); // Сразу сохраняем сброс
-  }
-
-  void _saveSettingsDeferred() {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(milliseconds: 300), () {
-      _saveSettings();
-    });
+  void _onAppStateChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void initState() {
     super.initState();
+    _state.addListener(_onAppStateChanged);
     WidgetsBinding.instance.addObserver(this);
     _requestPermissions();
 
@@ -249,16 +163,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     return false;
     };
     HardwareKeyboard.instance.addHandler(_eraserKeyHandler);
-
-    /*
-    HardwareKeyboard.instance.addHandler((event) {
-      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.keyE) {
-        setState(() => _brush.isEraser = !_brush.isEraser);
-        return true;
-      }
-      return false;
-    });
-    */
   }
 
   Future<void> _initAsync() async {
@@ -266,87 +170,14 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     await _retrieveLostData();
   }
 
-  Future<void> _loadSettings() async {
-    final s = await SettingsManager.load();
-    if (!mounted) return;
-    setState(() {
-      _brightness = s['brightness'];
-      _contrast = s['contrast'];
-      _threshold = s['threshold'];
-      _useDithering = s['useDithering'];
-      _isWhiteBackground = s['isWhiteBackground'];
-      _rotation = s['rotation'];
-      _scale = s['scale'];
-      _invert = s['invert'];
-      _blur = s['blur'];
-      _sobel = s['sobel'];
-      _edgeEnhance = s['edgeEnhance'];
-      _offsetX = s['offsetX'];
-      _offsetY = s['offsetY'];
-      _cropLeft = s['cropLeft'];
-      _cropRight = s['cropRight'];
-      _cropTop = s['cropTop'];
-      _cropBottom = s['cropBottom'];
-      _flipH = s['flipH'];
-      _flipV = s['flipV'];
-      _isCropEnabled = s['isCropEnabled'];
-      _isPatternEnabled = s['isPatternEnabled'];
-      _patternCols = s['patternCols'];
-      _patternRows = s['patternRows'];
-      _patternSpacing = s['patternSpacing'];
-      _fontSize = s['fontSize'];
-      _isTransformEnabled = s['isTransformEnabled'];
-      _isFiltersEnabled = s['isFiltersEnabled'];
-      _isBinarizeEnabled = s['isBinarizeEnabled'];
-      _expandedStates = Map<String, bool>.from(s['expandedStates'] ?? {});
-      _settingsLoaded = true;
-    });
-  }
 
-  void _saveSettings() {
-    if (!_settingsLoaded) return;
-    SettingsManager.save({
-      'brightness': _brightness,
-      'contrast': _contrast,
-      'threshold': _threshold,
-      'useDithering': _useDithering,
-      'isWhiteBackground': _isWhiteBackground,
-      'rotation': _rotation,
-      'scale': _scale,
-      'invert': _invert,
-      'blur': _blur,
-      'sobel': _sobel,
-      'edgeEnhance': _edgeEnhance,
-      'offsetX': _offsetX,
-      'offsetY': _offsetY,
-      'cropLeft': _cropLeft,
-      'cropRight': _cropRight,
-      'cropTop': _cropTop,
-      'cropBottom': _cropBottom,
-      'flipH': _flipH,
-      'flipV': _flipV,
-      'isCropEnabled': _isCropEnabled,
-      'isPatternEnabled': _isPatternEnabled,
-      'patternCols': _patternCols,
-      'patternRows': _patternRows,
-      'patternSpacing': _patternSpacing,
-      'fontSize': _fontSize,
-      'isTransformEnabled': _isTransformEnabled,
-      'isFiltersEnabled': _isFiltersEnabled,
-      'isBinarizeEnabled': _isBinarizeEnabled,
-      'expandedStates': _expandedStates,
-    }).catchError((e) {
-      debugPrint('Ошибка сохранения настроек: $e');
-    });
-  }
 
   @override
   void dispose() {
-    _saveDebounce?.cancel();
-    _saveSettings();
-    WidgetsBinding.instance.removeObserver(this); // <-- ОТКЛЮЧАЕМ ПРИ ЗАКРЫТИИ
+    _state.removeListener(_onAppStateChanged);
+    _state.dispose(); // отменяет таймеры, флашит сохранение, освобождает превью и контроллер
+    WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_eraserKeyHandler);
-    _previewDebounce?.cancel();
     _printer.dispose();
     super.dispose();
   }
@@ -365,47 +196,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _commitStroke(Size widgetSize) {
-    if (_brush.currentStroke.length < 2) {
-      _brush.currentStroke.clear();
-      setState(() {});
-      return;
-    }
 
-    // Переводим точки с экрана в координаты маски
-    List<Offset?> imagePoints = _brush.currentStroke.map((p) => _brush.screenToImageCoords(
-      p, 
-      widgetSize, 
-      _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
-      activeSourceImage?.width ?? 1, activeSourceImage?.height ?? 1, // <--- ИЗМЕНЕНО
-      _isTransformEnabled, _rotation, _scale, _offsetX, _offsetY,
-      _isCropEnabled, _cropLeft, _cropRight, _cropTop, _cropBottom,
-      _isPatternEnabled, _patternCols, _patternRows, _patternSpacing,
-      _flipH, _flipV 
-    )).toList();
-
-    Offset? lastValidPoint;
-
-    for (int i = 0; i < imagePoints.length; i++) {
-      Offset? currentPoint = imagePoints[i];
-      
-      if (currentPoint != null) {
-        if (lastValidPoint != null) {
-          _brush.drawLine(lastValidPoint, currentPoint, forceColorIsBlack: _brush.colorIsBlack);
-        } else {
-          _brush.drawPoint(currentPoint.dx, currentPoint.dy, forceColorIsBlack: _brush.colorIsBlack);
-        }
-        lastValidPoint = currentPoint;
-      } else {
-        lastValidPoint = null; // Разрываем линию, если вышли за границу
-      }
-    }
-
-    setState(() {
-      _brush.currentStroke.clear();
-    });
-    _updatePreview();
-  }
 
   Future<void> _requestPermissions() async {
     // Запрашиваем разрешения для Bluetooth и геолокации
@@ -428,139 +219,25 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _retrieveLostData() async {
-    final LostDataResponse response = await ImagePicker().retrieveLostData();
-    if (response.isEmpty) return;
-    
-    if (response.file != null) {
-      debugPrint('Восстановлено потерянное фото: ${response.file!.path}');
-      final bytes = await response.file!.readAsBytes();
-      _cachedOriginal = await ImageProcessor.decodeAndResize(bytes);
-
-      if (!mounted) return;
-      setState(() {
-        _originalFile = File(response.file!.path);
-        _currentMode = 0;
-      });
-      
-      if (_cachedOriginal != null) {
-        _brush.init(_cachedOriginal!.width, _cachedOriginal!.height);
-      }
-      _updatePreview();
-    }
-  }
-
-  void _schedulePreviewUpdate() {
-    _previewDebounce?.cancel();
-    _previewDebounce = Timer(const Duration(milliseconds: 150), () {
-    _updatePreview();
-  });
-  }
 
 
-  int _previewRequestId = 0;
-
-  Future<void> _updatePreview() async {
-    //_saveSettings();
-    _saveSettingsDeferred();
-
-    // ЕСЛИ ФОТО НЕ ЗАГРУЖЕНО - ОЧИЩАЕМ ПРЕВЬЮ (а не выходим молча)
-    if (_currentMode == 0 && _originalFile == null) {
-      if (mounted && _previewImage != null) {
-        setState(() {
-          _previewImage?.dispose();
-          _previewImage = null;
-          _packedData = null;
-        });
-      }
-      return;
-    }
-    
-    // Проверка mounted важна при работе с асинхронными вызовами
-    if (!mounted) return;
-    
-    final requestId = ++_previewRequestId;
-    setState(() => _isProcessing = true);
-
-    try {
-      img.Image? sourceImage;
-
-      if (_currentMode == 0) {
-        // Режим картинки  
-        sourceImage = _cachedOriginal;  
-      } else {
-        // Режим текста
-        if (_textController.text == _lastText && 
-            _fontSize == _lastFontSize && 
-            _textAlign == _lastAlign && 
-            _cachedTextImage != null) {
-          // Если настройки текста не менялись, берем из кэша
-          sourceImage = _cachedTextImage;
-        } else {
-          // Иначе генерируем новую картинку и сохраняем в кэш
-          sourceImage = await TextProcessor.generateFromText(_textController.text, _fontSize, _textAlign);
-          _lastText = _textController.text;
-          _lastFontSize = _fontSize;
-          _lastAlign = _textAlign;
-          _cachedTextImage = sourceImage;
-        }
-      }
-
-      if (sourceImage == null) {
-        if (mounted) setState(() => _isProcessing = false);
-        return;
-      }
-
-      // ИНИЦИАЛИЗИРУЕМ КИСТЬ ПОД РАЗМЕР ТЕКУЩЕГО ИЗОБРАЖЕНИЯ
-      // Если размеры не совпадают (например, мы переключились на текст или изменили текст),
-      // BrushProcessor сам очистит старую маску и создаст новую.
-      _brush.init(sourceImage.width, sourceImage.height);
-      
-      // ВЫЗЫВАЕМ ИЗОЛЯТ (вместо processForPreview)
-      final ProcessedResult result = await ImageProcessor.processForPreviewIsolate(
-        sourceImage,
-        _isFiltersEnabled ? _brightness : 1.0, 
-        _isFiltersEnabled ? _contrast : 1.0, 
-        _isBinarizeEnabled ? _threshold : 128, 
-        _isBinarizeEnabled ? _useDithering : false, 
-        _isWhiteBackground, 
-        _isTransformEnabled ? _rotation : 0.0, 
-        _isTransformEnabled ? _scale : 1.0, 
-        _isFiltersEnabled ? _invert : false, 
-        _isFiltersEnabled ? _blur : 0.0, 
-        _isFiltersEnabled ? _sobel : 0.0,
-        _isFiltersEnabled ? _edgeEnhance : false,
-        _isTransformEnabled ? _offsetX : 0.0,
-        _isTransformEnabled ? _offsetY : 0.0,
-        _isCropEnabled ? _cropLeft : 0.0,
-        _isCropEnabled ? _cropRight : 0.0,
-        _isCropEnabled ? _cropTop : 0.0,
-        _isCropEnabled ? _cropBottom : 0.0,
-        _isTransformEnabled ? _flipH : false,
-        _isTransformEnabled ? _flipV : false,
-        _isPatternEnabled ? _patternCols : 1,
-        _isPatternEnabled ? _patternRows : 1,
-        _isPatternEnabled ? _patternSpacing : 0.0,
-        _brush.isEnabled ? _brush.getMaskBytes() : null,
-        _brush.isEnabled ? _brush.mask?.width ?? 0 : 0,
-        _brush.isEnabled ? _brush.mask?.height ?? 0 : 0
+  Future<void> _pickImage() async {
+    final ok = await _state.pickImage();
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ошибка загрузки. Попробуйте другое фото.')),
       );
-
-      // Если за это время поступил новый запрос, ИГНОРИРУЕМ старый результат
-      if (requestId != _previewRequestId) return; 
-
-      if (mounted) {
-        setState(() {
-          _previewImage?.dispose();
-          _previewImage = result.image; // Берем готовую картинку
-          _packedData = result.packedData; // Берем готовые байты для принтера
-        });
-      }
-
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
     }
   }
+
+  void _resetAll() => _state.resetAll();
+  void _saveSettingsDeferred() => _state.saveSettingsDeferred();
+  void _saveSettings() => _state.saveSettings();
+  Future<void> _loadSettings() => _state.loadSettings();
+  Future<void> _retrieveLostData() => _state.retrieveLostData();
+  void _schedulePreviewUpdate() => _state.schedulePreviewUpdate();
+  Future<void> _updatePreview() => _state.updatePreview();
+  void _commitStroke(Size widgetSize) => _state.commitStroke(widgetSize);
 
   void _showFeedDialog() {
     final TextEditingController feedController = TextEditingController(text: "20");
