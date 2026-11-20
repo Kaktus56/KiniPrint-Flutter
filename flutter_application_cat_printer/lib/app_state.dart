@@ -274,10 +274,12 @@ class AppState extends ChangeNotifier {
         }
       }
       if (sourceImage == null) {
+        /*
         if (!_disposed) {
           _isProcessing = false;
           notifyChanged();
         }
+        */
         return;
       }
       // BrushProcessor recreates the mask if the size changed.
@@ -319,10 +321,11 @@ class AppState extends ChangeNotifier {
         _previewImage?.dispose();
         _previewImage = result.image;
         _packedData = result.packedData;
-        notifyChanged();
+        //notifyChanged();
       }
     } finally {
-      if (!_disposed) {
+      // Only the newest request may clear the flag and notify.
+      if (!_disposed && requestId == _previewRequestId) {
         _isProcessing = false;
         notifyChanged();
       }

@@ -24,21 +24,47 @@ import 'text_processor.dart';
 import 'brush_processor.dart';
 import 'widgets.dart';
 import 'app_state.dart';
+import 'app_settings.dart';
+import 'app_scope.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final settings = AppSettings();
+  await settings.load();
+
+  final state = AppState();
+  final printer = PrinterManager();
+
+  runApp(
+    AppSettingsScope(
+      settings: settings,
+      child: AppStateScope(
+        state: state,
+        child: PrinterScope(
+          printer: printer,
+          child: const MyApp(),
+        ),
+      ),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
+    final settings = AppSettingsScope.of(context);
     return MaterialApp(
       title: 'Cat Printer',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+        colorScheme: ColorScheme.fromSeed(seedColor: settings.seedColor),
         useMaterial3: true,
       ),
+      // darkTheme is intentionally omitted: hardcoded panel colors would break it.
+      themeMode: settings.themeMode,
+      locale: settings.locale,
       home: const MainScreen(),
     );
   }
@@ -54,8 +80,11 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-    final PrinterManager _printer = PrinterManager();
-    final AppState _state = AppState();
+    // App-level services live above MaterialApp (see app_scope.dart).
+    // Cached here so dispose() can use them without touching BuildContext.
+    late final AppState _state;
+    late final PrinterManager _printer;
+    bool _scopesBound = false;
 
     // Локальное состояние UI (остаётся в виджете)
     Offset? _hoverPos;
@@ -136,14 +165,21 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     bool get _isBinarizeEnabled => _state.isBinarizeEnabled;
     set _isBinarizeEnabled(bool v) => _state.isBinarizeEnabled = v;
 
-  void _onAppStateChanged() {
-    if (mounted) setState(() {});
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_scopesBound) {
+      // Subscribes the screen to AppState — same effect as the manual listener.
+      _state = AppStateScope.of(context);
+      // Non-subscribing: keeps printer progress ticks out of the whole screen.
+      _printer = PrinterScope.read(context);
+      _scopesBound = true;
+    }
   }
 
   @override
   void initState() {
     super.initState();
-    _state.addListener(_onAppStateChanged);
     WidgetsBinding.instance.addObserver(this);
     _requestPermissions();
 
@@ -170,15 +206,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     await _retrieveLostData();
   }
 
-
-
   @override
   void dispose() {
-    _state.removeListener(_onAppStateChanged);
-    _state.dispose(); // отменяет таймеры, флашит сохранение, освобождает превью и контроллер
+    // Flush pending changes. AppState/PrinterManager outlive this screen,
+    // so they are not disposed here.
+    _state.saveSettings();
     WidgetsBinding.instance.removeObserver(this);
     HardwareKeyboard.instance.removeHandler(_eraserKeyHandler);
-    _printer.dispose();
     super.dispose();
   }
 
@@ -195,8 +229,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _saveSettings();
     }
   }
-
-
 
   Future<void> _requestPermissions() async {
     // Запрашиваем разрешения для Bluetooth и геолокации
@@ -218,8 +250,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       // Это критично для сканирования Bluetooth
     }
   }
-
-
 
   Future<void> _pickImage() async {
     final ok = await _state.pickImage();
@@ -845,11 +875,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               children: [
                 Positioned.fill(
                   child: RepaintBoundary(
-                    child: _isProcessing 
-                      ? const Center(child: CircularProgressIndicator())
-                      : _previewImage != null
-                        ? PixelImageWidget(image: _previewImage)
-                        : const SizedBox(),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (_previewImage != null) PixelImageWidget(image: _previewImage),
+                        if (_isProcessing)
+                          const ExcludeSemantics(
+                            child: Center(child: CircularProgressIndicator()),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 
