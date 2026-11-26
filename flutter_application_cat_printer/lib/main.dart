@@ -17,15 +17,16 @@ import 'dart:math' as math;
 
 // Импортируем наши новые модули
 import 'app_defaults.dart';
+import 'app_state.dart';
+import 'app_settings.dart';
+import 'app_scope.dart';
 import 'settings_manager.dart';
 import 'printer_manager.dart';
 import 'image_processor.dart';
 import 'text_processor.dart';
 import 'brush_processor.dart';
-import 'widgets.dart';
-import 'app_state.dart';
-import 'app_settings.dart';
-import 'app_scope.dart';
+import 'widgets/common.dart';
+import 'widgets/print_button.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1036,112 +1037,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         child: Column(
                           children: [
                             Expanded(child: _buildFiltersPanel()), // <-- ВЕРНУЛИ ФИЛЬТРЫ
-                            
-                            // Блок кнопки печати и прогресс-бара
+                            // Блок кнопки печати и прогресс-бара (изменен)
                             Padding(
                               padding: const EdgeInsets.all(16.0),
-                              child: ListenableBuilder(
-                                listenable: _printer,
-                                builder: (context, _) {
-                                  // ЕСЛИ ИДЕТ ОТПРАВКА (Можно отменить)
-                                  if (_printer.isTransmitting) {
-                                    return SizedBox(
-                                      width: double.infinity,
-                                      height: 50,
-                                      child: OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.red,
-                                          side: const BorderSide(color: Colors.red, width: 2),
-                                          padding: EdgeInsets.zero,
-                                        ),
-                                        onPressed: () {
-                                          _printer.cancelPrint();
-                                        },
-                                        // МАГИЯ ПЛАВНОСТИ
-                                        child: TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                          duration: const Duration(milliseconds: 300), // 300мс на плавное заполнение
-                                          curve: Curves.easeOut,
-                                          builder: (context, value, child) {
-                                            return Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                FractionallySizedBox(
-                                                  widthFactor: value.clamp(0.0, 1.0),
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.red[100],
-                                                      borderRadius: BorderRadius.circular(5),
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  "ОТПРАВКА: ${(value * 100).toInt()}% (СТОП)",
-                                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  } 
-                                  
-                                  // ЕСЛИ ПРИНТЕР ФИЗИЧЕСКИ ПЕЧАТАЕТ
-                                  else if (_printer.isPrinterPrinting) {
-                                    return SizedBox(
-                                      width: double.infinity,
-                                      height: 50,
-                                      child: OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: Colors.blue,
-                                          side: const BorderSide(color: Colors.blue, width: 2),
-                                          padding: EdgeInsets.zero,
-                                        ),
-                                        onPressed: () {
-                                          // Игнорируем нажатия
-                                        },
-                                        child: TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                          duration: const Duration(milliseconds: 100), // Чуть быстрее для таймера
-                                          curve: Curves.linear,
-                                          builder: (context, value, child) {
-                                            return Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                FractionallySizedBox(
-                                                  widthFactor: value.clamp(0.0, 1.0),
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.blue[100],
-                                                      borderRadius: BorderRadius.circular(5),
-                                                    ),
-                                                  ),
-                                                ),
-                                                Text(
-                                                  "ПЕЧАТЬ: ${(value * 100).toInt()}% (ЖДИТЕ...)",
-                                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
-                                                ),
-                                              ],
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                  // Обычная кнопка
-                                  return SizedBox(
-                                    width: double.infinity,
-                                    height: 50,
-                                    child: FilledButton.icon(
-                                      onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
-                                      icon: const Icon(Icons.print),
-                                      label: const Text("РАСПЕЧАТАТЬ"),
-                                    ),
-                                  );
-                                },
-                              ),
-                            )
+                              child: PrintButton(onPrint: _startPrint),
+                            ),
                           ],
                         ),
                       ),
@@ -1171,99 +1071,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                           child: Column(
                             children: [
                               _buildFiltersContent(),  // ← без вложенного скролла
+                              // Блок кнопки печати и прогресс-бара для телефона (аналогичен)
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),
-                                child: ListenableBuilder(
-                                  listenable: _printer,
-                                  builder: (context, _) {
-                                    if (_printer.isTransmitting) {
-                                      return SizedBox(
-                                        width: double.infinity,
-                                        height: 50,
-                                        child: OutlinedButton(
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: Colors.red,
-                                            side: const BorderSide(color: Colors.red, width: 2),
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          onPressed: () => _printer.cancelPrint(),
-                                          child: TweenAnimationBuilder<double>(
-                                            tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                            duration: const Duration(milliseconds: 300),
-                                            curve: Curves.easeOut,
-                                            builder: (context, value, child) {
-                                              return Stack(
-                                                alignment: Alignment.center,
-                                                children: [
-                                                  FractionallySizedBox(
-                                                    widthFactor: value.clamp(0.0, 1.0),
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.red[100],
-                                                        borderRadius: BorderRadius.circular(5),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    "ОТПРАВКА: ${(value * 100).toInt()}% (СТОП)",
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red, fontSize: 16),
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      );
-                                    } else if (_printer.isPrinterPrinting) {
-                                      return SizedBox(
-                                        width: double.infinity,
-                                        height: 50,
-                                        child: OutlinedButton(
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: Colors.blue,
-                                            side: const BorderSide(color: Colors.blue, width: 2),
-                                            padding: EdgeInsets.zero,
-                                          ),
-                                          onPressed: () {},
-                                          child: TweenAnimationBuilder<double>(
-                                            tween: Tween<double>(begin: 0.0, end: _printer.printProgress),
-                                            duration: const Duration(milliseconds: 100),
-                                            curve: Curves.linear,
-                                            builder: (context, value, child) {
-                                              return Stack(
-                                                alignment: Alignment.center,
-                                                children: [
-                                                  FractionallySizedBox(
-                                                    widthFactor: value.clamp(0.0, 1.0),
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.blue[100],
-                                                        borderRadius: BorderRadius.circular(5),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    "ПЕЧАТЬ: ${(value * 100).toInt()}% (ЖДИТЕ...)",
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blue, fontSize: 16),
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    return SizedBox(
-                                      width: double.infinity,
-                                      height: 50,
-                                      child: FilledButton.icon(
-                                        onPressed: (_packedData == null || !_printer.isConnected) ? null : _startPrint,
-                                        icon: const Icon(Icons.print),
-                                        label: const Text("РАСПЕЧАТАТЬ"),
-                                      ),
-                                    );
-                                  },
-                                ),
+                                child: PrintButton(onPrint: _startPrint),
                               ),
                             ],
                           ),
