@@ -27,6 +27,7 @@ import 'text_processor.dart';
 import 'brush_processor.dart';
 import 'widgets/common.dart';
 import 'widgets/print_button.dart';
+import 'widgets/bluetooth_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -333,63 +334,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   // --- Строители UI ---
-
-  Widget _buildBluetoothBar() {
-    return ListenableBuilder(
-      listenable: _printer,
-      builder: (context, child) {
-        Color bgColor = Colors.grey[300]!;
-        Color textColor = Colors.black;
-        IconData icon = Icons.bluetooth_disabled;
-        String status = "Bluetooth выключен";
-        bool showBattery = false;
-
-        if (_printer.btState == BluetoothAdapterState.on) {
-          if (_printer.isConnected) {
-            bgColor = _printer.batteryLevel < 20 ? Colors.orange[100]! : Colors.green[100]!;
-            icon = Icons.print;
-            status = "Подключен: ${_printer.deviceName}";
-            showBattery = true;
-          } else {
-            bgColor = Colors.blue[100]!;
-            icon = Icons.bluetooth_searching;
-            status = "Bluetooth ON - Выберите принтер";
-          }
-        }
-
-        return InkWell(
-          onTap: () => _showDeviceListDialog(),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: bgColor,
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: _printer.isConnected ? Colors.green[800] : Colors.grey[700]),
-                const SizedBox(width: 12),
-                Expanded(child: Text(status, style: TextStyle(color: textColor, fontWeight: FontWeight.bold))),
-                if (showBattery)
-                  Row(
-                    children: [
-                      Icon(Icons.battery_std, color: _printer.batteryLevel < 20 ? Colors.red : Colors.green[800]),
-                      Text("${_printer.batteryLevel}%", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    ],
-                  )
-                else if (_printer.btState == BluetoothAdapterState.on)
-                  IconButton(
-                    icon: const Icon(Icons.refresh, size: 20), 
-                    onPressed: () => _printer.reconnect(),
-                    tooltip: 'Переподключиться',
-                  )
-                else
-                  const Icon(Icons.arrow_forward_ios, size: 16),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildFiltersContent() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -921,76 +865,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _showDeviceListDialog() async {
-    if (_printer.btState != BluetoothAdapterState.on) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Включите Bluetooth!')));
-      return;
-    }
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return ListenableBuilder(
-          listenable: _printer,
-          builder: (context, _) {
-            return AlertDialog(
-              title: const Text('Выбор принтера'),
-              content: SizedBox(
-                width: double.maxFinite,
-                height: 400,
-                child: Column(
-                  children: [
-                    if (!_printer.isConnected)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: ElevatedButton.icon(
-                          onPressed: _printer.isScanning ? null : () => _printer.startScan(),
-                          icon: _printer.isScanning ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.search),
-                          label: Text(_printer.isScanning ? "Поиск..." : "Сканировать"),
-                        ),
-                      ),
-                    Expanded(
-                      child: _printer.scanResults.isEmpty
-                          ? const Center(child: Text("Нет устройств. Нажмите Сканировать."))
-                          : ListView.builder(
-                              itemCount: _printer.scanResults.length,
-                              itemBuilder: (c, i) {
-                                final res = _printer.scanResults[i];
-                                final name = res.advertisementData.advName.isNotEmpty 
-                                    ? res.advertisementData.advName 
-                                    : "Неизвестно";
-                                final isPrinter = name.toLowerCase().contains('mxw01');
-
-                                return Material(
-                                  color: Colors.transparent,
-                                  child: ListTile(
-                                  leading: Icon(isPrinter ? Icons.print : Icons.devices, 
-                                      color: isPrinter ? Colors.green : Colors.grey),
-                                  title: Text(name),
-                                  subtitle: Text("RSSI: ${res.rssi} dBm"),
-                                  onTap: isPrinter ? () async {
-                                    Navigator.pop(ctx);
-                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Подключение...')));
-                                    await _printer.connect(res.device);
-                                  } : null,
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
-              ],
-            );
-          }
-        );
-      }
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1010,7 +884,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          _buildBluetoothBar(),  
+          const BluetoothBar(),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
