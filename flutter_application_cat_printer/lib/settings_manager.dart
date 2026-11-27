@@ -50,6 +50,9 @@ class SettingsManager {
       'isTransformEnabled': prefs.getBool('${_prefix}isTransformEnabled') ?? true,
       'isFiltersEnabled': prefs.getBool('${_prefix}isFiltersEnabled') ?? true,
       'isBinarizeEnabled': prefs.getBool('${_prefix}isBinarizeEnabled') ?? true,
+      'brushSize': prefs.getDouble('${_prefix}brushSize') ?? AppDefaults.brushSize,
+      'brushColorIsBlack': prefs.getBool('${_prefix}brushColorIsBlack') ?? AppDefaults.brushColorIsBlack,
+      'textAlign': prefs.getString('${_prefix}textAlign') ?? 'left', // TextAlign.left.name
       'expandedStates': expandedStates,
     };
   }

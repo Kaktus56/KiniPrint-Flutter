@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:flutter_blue_plus/flutter_blue_plus.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
@@ -16,19 +13,15 @@ import 'package:flutter/gestures.dart'; // ДЛЯ МЫШИ
 import 'dart:math' as math;
 
 // Импортируем наши новые модули
-import 'app_defaults.dart';
 import 'app_state.dart';
 import 'app_settings.dart';
 import 'app_scope.dart';
-import 'settings_manager.dart';
 import 'printer_manager.dart';
-import 'image_processor.dart';
-import 'text_processor.dart';
 import 'brush_processor.dart';
 import 'widgets/common.dart';
 import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
-import 'widgets/filters_top_bar.dart';
+import 'widgets/filters_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -97,76 +90,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // --- Переходные аксессоры: состояние теперь в AppState.
     // Исчезнут на шаге 2 при выносе виджетов. Тело UI не меняется. ---
     BrushProcessor get _brush => _state.brush;
-    TextEditingController get _textController => _state.textController;
     ui.Image? get _previewImage => _state.previewImage;
     Uint8List? get _packedData => _state.packedData;
     bool get _isProcessing => _state.isProcessing;
     img.Image? get _cachedOriginal => _state.cachedOriginal;
     img.Image? get activeSourceImage => _state.activeSourceImage;
 
-    Map<String, bool> get _expandedStates => _state.expandedStates;
-    set _expandedStates(Map<String, bool> v) => _state.expandedStates = v;
     int get _currentMode => _state.currentMode;
-    set _currentMode(int v) => _state.currentMode = v;
-    TextAlign get _textAlign => _state.textAlign;
-    set _textAlign(TextAlign v) => _state.textAlign = v;
-
-    double get _brightness => _state.brightness;
-    set _brightness(double v) => _state.brightness = v;
-    double get _contrast => _state.contrast;
-    set _contrast(double v) => _state.contrast = v;
-    int get _threshold => _state.threshold;
-    set _threshold(int v) => _state.threshold = v;
-    bool get _useDithering => _state.useDithering;
-    set _useDithering(bool v) => _state.useDithering = v;
-    bool get _isWhiteBackground => _state.isWhiteBackground;
-    set _isWhiteBackground(bool v) => _state.isWhiteBackground = v;
-    double get _rotation => _state.rotation;
-    set _rotation(double v) => _state.rotation = v;
-    double get _scale => _state.scale;
-    set _scale(double v) => _state.scale = v;
-    bool get _invert => _state.invert;
-    set _invert(bool v) => _state.invert = v;
-    double get _blur => _state.blur;
-    set _blur(double v) => _state.blur = v;
-    double get _sobel => _state.sobel;
-    set _sobel(double v) => _state.sobel = v;
-    bool get _edgeEnhance => _state.edgeEnhance;
-    set _edgeEnhance(bool v) => _state.edgeEnhance = v;
-    double get _offsetX => _state.offsetX;
-    set _offsetX(double v) => _state.offsetX = v;
-    double get _offsetY => _state.offsetY;
-    set _offsetY(double v) => _state.offsetY = v;
-    double get _cropLeft => _state.cropLeft;
-    set _cropLeft(double v) => _state.cropLeft = v;
-    double get _cropRight => _state.cropRight;
-    set _cropRight(double v) => _state.cropRight = v;
-    double get _cropTop => _state.cropTop;
-    set _cropTop(double v) => _state.cropTop = v;
-    double get _cropBottom => _state.cropBottom;
-    set _cropBottom(double v) => _state.cropBottom = v;
-    bool get _flipH => _state.flipH;
-    set _flipH(bool v) => _state.flipH = v;
-    bool get _flipV => _state.flipV;
-    set _flipV(bool v) => _state.flipV = v;
-    bool get _isPatternEnabled => _state.isPatternEnabled;
-    set _isPatternEnabled(bool v) => _state.isPatternEnabled = v;
-    int get _patternCols => _state.patternCols;
-    set _patternCols(int v) => _state.patternCols = v;
-    int get _patternRows => _state.patternRows;
-    set _patternRows(int v) => _state.patternRows = v;
-    double get _patternSpacing => _state.patternSpacing;
-    set _patternSpacing(double v) => _state.patternSpacing = v;
-    double get _fontSize => _state.fontSize;
-    set _fontSize(double v) => _state.fontSize = v;
-    bool get _isCropEnabled => _state.isCropEnabled;
-    set _isCropEnabled(bool v) => _state.isCropEnabled = v;
-    bool get _isTransformEnabled => _state.isTransformEnabled;
-    set _isTransformEnabled(bool v) => _state.isTransformEnabled = v;
-    bool get _isFiltersEnabled => _state.isFiltersEnabled;
-    set _isFiltersEnabled(bool v) => _state.isFiltersEnabled = v;
-    bool get _isBinarizeEnabled => _state.isBinarizeEnabled;
-    set _isBinarizeEnabled(bool v) => _state.isBinarizeEnabled = v;
 
   @override
   void didChangeDependencies() {
@@ -264,11 +194,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _saveSettingsDeferred() => _state.saveSettingsDeferred();
   void _saveSettings() => _state.saveSettings();
   Future<void> _loadSettings() => _state.loadSettings();
   Future<void> _retrieveLostData() => _state.retrieveLostData();
-  void _schedulePreviewUpdate() => _state.schedulePreviewUpdate();
   Future<void> _updatePreview() => _state.updatePreview();
   void _commitStroke(Size widgetSize) => _state.commitStroke(widgetSize);
 
@@ -294,363 +222,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     await _printer.printImageData(_packedData!, 48,);
     
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Печать завершена!')));
-  }
-
-  // --- Строители UI ---
-  Widget _buildFiltersContent() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ... весь существующий Column, который был внутри _buildFiltersPanel ...
-        // (SegmentedButton, TextField, ExpandableSection-ы и т.д.)
-          const FiltersTopBar(),
-          // Если текстовый режим, показываем настройки текста
-          if (_currentMode == 1)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: _textController,
-                      maxLines: null,
-                      keyboardType: TextInputType.multiline,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        hintText: 'Введите текст...',
-                        isDense: true,
-                      ),
-                      onChanged: (val) => _schedulePreviewUpdate(),
-                    ),
-
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        SegmentedButton<TextAlign>(
-                          segments: const [
-                            ButtonSegment(value: TextAlign.left, icon: Icon(Icons.format_align_left)),
-                            ButtonSegment(value: TextAlign.center, icon: Icon(Icons.format_align_center)),
-                            ButtonSegment(value: TextAlign.right, icon: Icon(Icons.format_align_right)),
-                          ],
-                          selected: {_textAlign},
-                          onSelectionChanged: (Set<TextAlign> newSelection) {
-                            setState(() => _textAlign = newSelection.first);
-                            _updatePreview();
-                          },
-                        ),
-                      ],
-                    ),
-                    _buildSlider("Размер шрифта", _fontSize, 10.0, 80.0, AppDefaults.fontSize, (v) { setState(() => _fontSize = v); _schedulePreviewUpdate(); }, decimals: 0),
-                  ],
-                ),
-              ),
-            ),
-
-          // СЕКЦИЯ: Трансформация
-          ExpandableSection(
-            title: "Трансформация",
-            initiallyExpanded: _expandedStates['Трансформация'] ?? true,
-            onExpandChanged: (v) { 
-              _expandedStates['Трансформация'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _isTransformEnabled,
-            onToggle: (v) { setState(() => _isTransformEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { 
-                _rotation = AppDefaults.rotation; 
-                _scale = AppDefaults.scale; 
-                _offsetX = AppDefaults.offsetX; 
-                _offsetY = AppDefaults.offsetY; 
-                _flipH = AppDefaults.flipHorizontal; 
-                _flipV = AppDefaults.flipVertical;
-              }); _updatePreview(); },
-            children: [
-              _buildSlider("Поворот", _rotation, -180, 180, AppDefaults.rotation, (v) { setState(() => _rotation = v); _schedulePreviewUpdate(); }, decimals: 0),
-              const Divider(),
-              _buildSlider("Масштаб", _scale, 0.1, 3.0, AppDefaults.scale, (v) { setState(() => _scale = v); _schedulePreviewUpdate(); }, decimals: 2),
-              const Divider(),
-              _buildSlider("Сдвиг X", _offsetX, -200, 200, AppDefaults.offsetX, (v) { setState(() => _offsetX = v); _schedulePreviewUpdate(); }, decimals: 0),
-              _buildSlider("Сдвиг Y", _offsetY, -200, 200, AppDefaults.offsetY, (v) { setState(() => _offsetY = v); _schedulePreviewUpdate(); }, decimals: 0),
-              const Divider(),
-              FlipControl(
-                flipH: _flipH,
-                flipV: _flipV,
-                onFlipH: () { setState(() => _flipH = !_flipH); _updatePreview(); },
-                onFlipV: () { setState(() => _flipV = !_flipV); _updatePreview(); },
-              ),
-              const Divider(),
-            ],
-          ),
-
-          // СЕКЦИЯ: Кроп, Сдвиг и Отражение
-          ExpandableSection(
-            title: "Обрезать",
-            initiallyExpanded: _expandedStates['Обрезать'] ?? true, // <-- ДОБАВИТЬ
-            onExpandChanged: (v) {
-              _expandedStates['Обрезать'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _isCropEnabled,
-            onToggle: (v) { setState(() => _isCropEnabled = v); _updatePreview(); },
-            onReset: () { 
-              setState(() { 
-                _cropLeft = AppDefaults.cropLeft; 
-                _cropRight = AppDefaults.cropRight; 
-                _cropTop = AppDefaults.cropTop; 
-                _cropBottom = AppDefaults.cropBottom;  
-              }); 
-              _updatePreview(); 
-            },
-            children: [
-              _buildSlider("Обрезка Слева", _cropLeft, 0.0, 0.8, AppDefaults.cropLeft, (v) { setState(() => _cropLeft = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Обрезка Справа", _cropRight, 0.0, 0.8, AppDefaults.cropRight, (v) { setState(() => _cropRight = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Обрезка Сверху", _cropTop, 0.0, 0.8, AppDefaults.cropTop, (v) { setState(() => _cropTop = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Обрезка Снизу", _cropBottom, 0.0, 0.8, AppDefaults.cropBottom, (v) { setState(() => _cropBottom = v); _schedulePreviewUpdate(); }, decimals: 2),
-            ],
-          ),
-
-          // СЕКЦИЯ: Паттерн (Сетка)
-          ExpandableSection(
-            title: "Паттерн (Сетка)",
-            initiallyExpanded: _expandedStates['Паттерн (Сетка)'] ?? true, // <-- ДОБАВИТЬ
-            onExpandChanged: (v) {
-              _expandedStates['Паттерн (Сетка)'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _isPatternEnabled,
-            onToggle: (v) { setState(() => _isPatternEnabled = v); _updatePreview(); },
-            onReset: () { 
-              setState(() { 
-                _patternCols = AppDefaults.patternCols; 
-                _patternRows = AppDefaults.patternRows; 
-                _patternSpacing = AppDefaults.patternSpacing; 
-              }); 
-              _updatePreview(); 
-            },
-            children: [
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // const Text("Матрица:  ", style: TextStyle(fontWeight: FontWeight.bold)),
-                  SizedBox(
-                    width: 45,
-                    height: 35,
-                    child: TextFormField(
-                      // Используем Key, чтобы поле обновлялось при сбросе настроек
-                      key: ValueKey('cols_$_patternCols'), 
-                      initialValue: _patternCols.toString(),
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(
-                        contentPadding: EdgeInsets.zero,
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onFieldSubmitted: (val) {
-                        int? newVal = int.tryParse(val);
-                        if (newVal != null && newVal >= 1 && newVal <= 10) {
-                          setState(() => _patternCols = newVal);
-                          _schedulePreviewUpdate();
-                        }
-                      },
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8.0),
-                    child: Text("x", style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                  SizedBox(
-                    width: 45,
-                    height: 35,
-                    child: TextFormField(
-                      key: ValueKey('rows_$_patternRows'),
-                      initialValue: _patternRows.toString(),
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(
-                        contentPadding: EdgeInsets.zero,
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      onFieldSubmitted: (val) {
-                        int? newVal = int.tryParse(val);
-                        if (newVal != null && newVal >= 1 && newVal <= 10) {
-                          setState(() => _patternRows = newVal);
-                          _schedulePreviewUpdate();
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _buildSlider("Отступ (px)", _patternSpacing, 0.0, 100.0, 0.0, (v) { setState(() => _patternSpacing = v); _schedulePreviewUpdate(); }, decimals: 0),
-            ],
-          ),
-
-          // СЕКЦИЯ: Фильтры и Цвет
-          ExpandableSection(
-            title: "Цвет и Фильтры",
-            initiallyExpanded: _expandedStates['Цвет и Фильтры'] ?? true, // <-- ДОБАВИТЬ
-            onExpandChanged: (v) {
-              _expandedStates['Цвет и Фильтры'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _isFiltersEnabled,
-            onToggle: (v) { setState(() => _isFiltersEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { 
-              _brightness = AppDefaults.brightness; 
-              _contrast = AppDefaults.contrast; 
-              _blur = AppDefaults.blur; 
-              _sobel = AppDefaults.sobel; 
-              _invert = AppDefaults.invert; 
-              }); _updatePreview(); },
-            children: [
-              _buildSlider("Яркость", _brightness, 0.0, 2.0, AppDefaults.brightness, (v) { setState(() => _brightness = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Контраст", _contrast, 0.0, 2.0, AppDefaults.contrast, (v) { setState(() => _contrast = v); _schedulePreviewUpdate(); }, decimals: 2),
-              _buildSlider("Размытие", _blur, 0.0, 5.0, AppDefaults.blur, (v) { setState(() => _blur = v); _schedulePreviewUpdate(); }, decimals: 1),
-              _buildSlider("Контуры (Sobel)", _sobel, 0.0, 1.0, AppDefaults.sobel, (v) { setState(() => _sobel = v); _schedulePreviewUpdate(); }, decimals: 2),
-              SwitchListTile(
-                title: const Text("Усилить края (Sharpen)"),
-                value: _edgeEnhance,
-                onChanged: (v) { setState(() => _edgeEnhance = v); _updatePreview(); },
-              ),
-              SwitchListTile(
-                title: const Text("Инверсия цветов"),
-                value: _invert,
-                onChanged: (v) { setState(() => _invert = v); _updatePreview(); },
-              ),
-              SwitchListTile(
-                title: const Text("Белый фон (для PNG)"),
-                value: _isWhiteBackground,
-                onChanged: (v) { setState(() => _isWhiteBackground = v); _updatePreview(); },
-              ),
-            ],
-          ),
-
-          // СЕКЦИЯ: Кисть
-          ExpandableSection(
-            title: "Кисть (Редактор)",
-            initiallyExpanded: _expandedStates['Кисть (Редактор)'] ?? true, // <-- ДОБАВИТЬ
-            onExpandChanged: (v) {
-              _expandedStates['Кисть (Редактор)'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _brush.isEnabled,
-            onToggle: (v) { 
-              setState(() => _brush.isEnabled = v); 
-              if (!v) _brush.currentStroke.clear();
-              _updatePreview(); 
-            },
-            onReset: () { 
-              setState(() { 
-                _brush.size = AppDefaults.brushSize; 
-                _brush.colorIsBlack = AppDefaults.brushColorIsBlack; 
-                _brush.isEraser = AppDefaults.brushIsEraser; 
-                _brush.isLocked = AppDefaults.brushIsLocked;
-                _brush.clear(); 
-              }); 
-              _updatePreview(); 
-            },
-            children: [         
-              LockControl(
-                isLocked: _brush.isLocked,
-                onToggle: (v) => setState(() => _brush.isLocked = v),
-              ),
-              _buildSlider("Размер кисти", _brush.size, AppDefaults.brushMinSize, AppDefaults.brushMaxSize, AppDefaults.brushSize, (v) { setState(() => _brush.size = v); }, decimals: 0),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('Черный')),
-                      ButtonSegment(value: false, label: Text('Белый')),
-                    ],
-                    selected: {_brush.colorIsBlack},
-                    onSelectionChanged: (Set<bool> newSelection) {
-                      setState(() => _brush.colorIsBlack = newSelection.first);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ElevatedButton.icon(
-                    onPressed: () { setState(() => _brush.isEraser = !_brush.isEraser); },
-                    icon: const Icon(Icons.cleaning_services, size: 16),
-                    label: const Text("Ластик"),
-                    style: ElevatedButton.styleFrom(backgroundColor: _brush.isEraser ? Colors.orange[100] : null),
-                  ),
-                  ElevatedButton.icon(
-                    onPressed: () { 
-                      setState(() { _brush.clear(); }); 
-                      _updatePreview(); 
-                    },
-                    icon: const Icon(Icons.delete_sweep, size: 16),
-                    label: const Text("Очистить"),
-                  ),
-                ],
-              ),
-              if (_brush.isEnabled) const Padding(
-                padding: EdgeInsets.only(top: 8.0),
-                child: Text(
-                  "ПК: ЛКМ - Белый, ПКМ - Черный, 'E' - Ластик",
-                  style: TextStyle(fontSize: 11, color: Colors.grey),
-                  textAlign: TextAlign.center,
-                ),
-              )
-            ],
-          ),
-
-          // СЕКЦИЯ: Бинаризация (Порог и Дизеринг)
-          ExpandableSection(
-            title: "Бинаризация (Печать)",
-            initiallyExpanded: _expandedStates['Бинаризация (Печать)'] ?? true, // <-- ДОБАВИТЬ
-            onExpandChanged: (v) {
-              _expandedStates['Бинаризация (Печать)'] = v;
-              _saveSettingsDeferred();
-            },
-            isEnabled: _isBinarizeEnabled,
-            onToggle: (v) { setState(() => _isBinarizeEnabled = v); _updatePreview(); },
-            onReset: () { setState(() { 
-              _threshold = AppDefaults.threshold; 
-              _useDithering = AppDefaults.useDithering; 
-              }); _updatePreview(); },
-            children: [
-              _buildSlider("Порог", _threshold.toDouble(), 0, 255, AppDefaults.threshold.toDouble(), (v) { setState(() => _threshold = v.toInt()); _schedulePreviewUpdate(); }, decimals: 0),
-              SwitchListTile(
-                title: const Text("Дизеринг (Floyd-Steinberg)"),
-                value: _useDithering,
-                onChanged: (v) { setState(() => _useDithering = v); _updatePreview(); },
-              ),
-            ],
-          ),
-        ],
-    );
-  }
-
-  Widget _buildFiltersPanel() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(8),
-      child: _buildFiltersContent(),
-    );
-  }
-
-  Widget _buildSlider(String label, double value, double min, double max, double defaultValue, Function(double) onChanged, {int decimals = 1}) {
-    return PreciseSlider(
-      label: label,
-      value: value,
-      min: min,
-      max: max,
-      defaultValue: defaultValue,
-      decimals: decimals,
-      onChanged: onChanged,
-    );
   }
 
   Widget _buildImageArea() {
@@ -811,7 +382,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         ),
                         child: Column(
                           children: [
-                            Expanded(child: _buildFiltersPanel()), // <-- ВЕРНУЛИ ФИЛЬТРЫ
+                            const Expanded(
+                              child: SingleChildScrollView(
+                                padding: EdgeInsets.all(8),
+                                child: FiltersPanel(),
+                              ),
+                            ), // <-- ВЕРНУЛИ ФИЛЬТРЫ
                             // Блок кнопки печати и прогресс-бара (изменен)
                             Padding(
                               padding: const EdgeInsets.all(16.0),
@@ -845,7 +421,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                           padding: const EdgeInsets.all(8),
                           child: Column(
                             children: [
-                              _buildFiltersContent(),  // ← без вложенного скролла
+                              const FiltersPanel(),  // ← без вложенного скролла
                               // Блок кнопки печати и прогресс-бара для телефона (аналогичен)
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),

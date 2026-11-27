@@ -87,6 +87,18 @@ class AppState extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  /// After a UI mutation that only needs a debounced preview rebuild (slider drag).
+  void markChanged() {
+    notifyChanged();
+    schedulePreviewUpdate();
+  }
+
+  /// After a UI mutation that must recompute the preview immediately (toggle, flip).
+  void markChangedNow() {
+    notifyChanged();
+    updatePreview();
+  }
+
   // ================= PERSISTENCE =================
   // Keys are identical to the previous main.dart implementation: no migration needed.
   Map<String, dynamic> toMap() => {
@@ -119,6 +131,9 @@ class AppState extends ChangeNotifier {
         'isFiltersEnabled': isFiltersEnabled,
         'isBinarizeEnabled': isBinarizeEnabled,
         'expandedStates': expandedStates,
+        'brushSize': brush.size,
+        'brushColorIsBlack': brush.colorIsBlack,
+        'textAlign': textAlign.name,
       };
 
   void applyMap(Map<String, dynamic> s) {
@@ -151,6 +166,17 @@ class AppState extends ChangeNotifier {
     isFiltersEnabled = s['isFiltersEnabled'];
     isBinarizeEnabled = s['isBinarizeEnabled'];
     expandedStates = Map<String, bool>.from(s['expandedStates'] ?? {});
+    // Session-only brush flags (isEraser/isLocked/isEnabled) are deliberately
+    // not restored: a persisted "enabled" would demand a persisted mask too.
+    brush.size = (s['brushSize'] as double)
+        .clamp(AppDefaults.brushMinSize, AppDefaults.brushMaxSize)
+        .toDouble();
+    brush.colorIsBlack = s['brushColorIsBlack'] as bool;
+    final alignName = s['textAlign'] as String;
+    textAlign = TextAlign.values.firstWhere(
+      (a) => a.name == alignName,
+      orElse: () => TextAlign.left,
+    );
     notifyChanged();
   }
 
@@ -275,12 +301,6 @@ class AppState extends ChangeNotifier {
         }
       }
       if (sourceImage == null) {
-        /*
-        if (!_disposed) {
-          _isProcessing = false;
-          notifyChanged();
-        }
-        */
         return;
       }
       // BrushProcessor recreates the mask if the size changed.
@@ -410,6 +430,8 @@ class AppState extends ChangeNotifier {
     blur = AppDefaults.blur;
     sobel = AppDefaults.sobel;
     invert = AppDefaults.invert;
+    edgeEnhance = AppDefaults.edgeEnhance;
+    isWhiteBackground = AppDefaults.isWhiteBackground;
     updatePreview();
   }
 
