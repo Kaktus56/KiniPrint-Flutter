@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'printer/protocols/mxw01.dart';
+
 import 'app_defaults.dart';
 
 class PrinterManager extends ChangeNotifier {
@@ -48,6 +50,8 @@ class PrinterManager extends ChangeNotifier {
   StreamSubscription<BluetoothConnectionState>? _connSub;
   StreamSubscription<List<int>>? _notifySub;
 
+  final Mxw01Protocol _protocol = Mxw01Protocol();
+
   PrinterManager() { _initBluetooth(); }
 
     Future<void> _initBluetooth() async {
@@ -77,27 +81,6 @@ class PrinterManager extends ChangeNotifier {
       //_tryAutoConnect();
     }
   }
-
-  /* // OLD _initBluetooth
-  Future<void> _initBluetooth() async {
-    final prefs = await SharedPreferences.getInstance();
-    _autoConnectEnabled = prefs.getBool('auto_connect_enabled') ?? true;
-    _adapterSub = FlutterBluePlus.adapterState.listen((state) {
-      _btState = state;
-      if (state != BluetoothAdapterState.on) {
-        _isConnected = false;
-        _batteryLevel = -1;
-        _char01 = null;
-        _char03 = null;
-        _device = null;
-      } else {
-        // Если Bluetooth включился, пробуем автоподключение
-        _tryAutoConnect();
-      }
-      notifyListeners();
-    });
-  }
-  */
 
   // API для будущего окна настроек
   Future<void> setAutoConnectEnabled(bool value) async {
@@ -170,9 +153,13 @@ class PrinterManager extends ChangeNotifier {
       for (var s in services) {
         if (s.uuid.toString().toLowerCase().contains('ae30')) {
           for (var c in s.characteristics) {
-            if (c.uuid.toString().toLowerCase().contains('ae01')) _char01 = c;
-            if (c.uuid.toString().toLowerCase().contains('ae02')) char02 = c;
-            if (c.uuid.toString().toLowerCase().contains('ae03')) _char03 = c;
+            final u = c.uuid.toString().toLowerCase();
+            if (u.contains(_protocol.controlCharUuidPart)) _char01 = c;
+            if (u.contains(_protocol.notifyCharUuidPart)) char02 = c;
+            if (u.contains(_protocol.dataCharUuidPart)) _char03 = c;
+            //if (c.uuid.toString().toLowerCase().contains('ae01')) _char01 = c;
+            //if (c.uuid.toString().toLowerCase().contains('ae02')) char02 = c;
+            //if (c.uuid.toString().toLowerCase().contains('ae03')) _char03 = c;
           }
         }
       }
@@ -186,12 +173,12 @@ class PrinterManager extends ChangeNotifier {
         _notifySub = char02.onValueReceived.listen(_parsePrinterResponse);
       }
 
-      // Инициализация MXW01
-      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true); // версия
+      // Инициализация MXW01      
+      await _char01!.write(_protocol.versionRequest(), withoutResponse: true); // версия
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true); // интенсивность 93
+      await _char01!.write(_protocol.intensityCommand(93), withoutResponse: true); // интенсивность 93
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true); // статус
+      await _char01!.write(_protocol.statusRequest(), withoutResponse: true); // статус
 
       _device = device;
       _isConnected = true;
@@ -213,7 +200,7 @@ class PrinterManager extends ChangeNotifier {
       _batteryTimer?.cancel();
       _batteryTimer = Timer.periodic(const Duration(seconds: BleDefaults.batteryPollSeconds), (_) {
         if (_isConnected && _char01 != null) {
-          _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
+          _char01!.write(_protocol.statusRequest(), withoutResponse: true);
         }
       });
 
@@ -327,58 +314,22 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
   }
 
   void _parsePrinterResponse(List<int> data) {
-    if (data.length < 6) return; // Слишком короткий пакет
-
-    // Проверяем преамбулу (0x22, 0x21)
-    if (data[0] != 0x22 || data[1] != 0x21) return;
-
-    int command = data[2];
-    int payloadLength = data[4] | (data[5] << 8);
-    if (data.length < 6 + payloadLength) return; // Пакет обрезан
-
-    List<int> payload = data.sublist(6, 6 + payloadLength);
-
-    // Ответ на запрос статуса (0xA1)
-    if (command == 0xA1) {
-      if (payloadLength >= 4) {
-        // Байт 9 (если считать с начала всего пакета) — это заряд батареи.
-        // Но в payload это будет индекс 3 (6+3=9).
-        int batteryLevel = payload[3];
-        if (batteryLevel >= 0 && batteryLevel <= 100) {
-          _batteryLevel = batteryLevel;
-          notifyListeners();
-        }
-
-        // Байт 0 в payload (6-й в пакете) — это статус.
-        // 0x00 — ожидание, 0x01 — печать, 0x02 — подача бумаги, и т.д.
-        int status = payload[0];
-        if (status == 0x01) {
-          _isPrinterPrinting = true;
-          debugPrint('Принтер начал печать...');
-        } else if (status == 0x00 && _isPrinterPrinting) {
-          _isPrinterPrinting = false;
-          debugPrint('Принтер завершил печать.');
-          notifyListeners();
-        }
-      }
+    final status = _protocol.parseNotification(data);
+    if (status == null) return;
+    if (status.batteryLevel != null) _batteryLevel = status.batteryLevel!;
+    if (status.isPrinting == true && !_isPrinterPrinting) {
+      _isPrinterPrinting = true;
+      debugPrint('Printer started printing.');
+    } else if (status.isPrinting == false && _isPrinterPrinting) {
+      _isPrinterPrinting = false;
+      debugPrint('Printer finished printing.');
     }
-
-    // Уведомление о завершении печати (0xAA) — если принтер его шлёт
-    if (command == 0xAA) {
-      debugPrint('Принтер сообщил о завершении печати (0xAA).');
+    if (status.printCompleted) {
+      debugPrint('Printer reported print completion (0xAA).');
       _isPrinterPrinting = false;
       _printProgress = 0.0;
-      notifyListeners();
     }
-    
-    if (data.length > 9 && data[2] == 0xA1) {
-      int level = data[9];
-      if (level >= 0 && level <= 100) {
-        _batteryLevel = level;
-        notifyListeners();
-      }
-    }
-    
+    notifyListeners();
   }
 
   bool _isCancelled = false;
@@ -404,11 +355,11 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     try {
       // Инициализация (версия, интенсивность, статус)
       debugPrint('Инициализация...');
-      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
+      await _char01!.write(_protocol.versionRequest(), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true);
+      await _char01!.write(_protocol.intensityCommand(93), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_makeCommandWithCrc(0xA1, [0x00]), withoutResponse: true);
+      await _char01!.write(_protocol.statusRequest(), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 100));
 
       // Запрос на печать (Print Request, 0xA9)
@@ -426,20 +377,20 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       // Отправка данных растра чанками по 480 байт (10 строк)
       debugPrint('Отправка данных изображения (${data.length} байт)...');
-      for (int i = 0; i < data.length; i += 480) {
+      for (int i = 0; i < data.length; i += _protocol.chunkSize) {
         if (_isCancelled) { // <-- ПРОВЕРКА ОТМЕНЫ
           debugPrint('Печать прервана!');
           break; 
         }
 
-        int end = (i + 480 < data.length) ? i + 480 : data.length;
+        int end = (i + _protocol.chunkSize < data.length) ? i + _protocol.chunkSize : data.length;
         await _char03!.write(data.sublist(i, end), withoutResponse: true);
 
         // ОБНОВЛЯЕМ ПРОГРЕСС
         _printProgress = end / data.length;
         notifyListeners(); 
 
-        await Future.delayed(const Duration(milliseconds: 15));
+        await Future.delayed(_protocol.interChunkDelay);
       }
       debugPrint('Данные отправлены. Ожидание завершения печати...');
       
@@ -497,11 +448,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     if (!_isConnected || _char01 == null || _char03 == null) return;
     try {
       // Инициализация (как перед обычной печатью)
-      await _char01!.write(_makeCommandWithCrc(0xB1, [0x00]), withoutResponse: true);
+      await _char01!.write(_protocol.versionRequest(), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_makeCommandWithCrc(0xA2, [0x5D]), withoutResponse: true);
+      await _char01!.write(_protocol.intensityCommand(93), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 50));
-
       // Запрос на печать нужного кол-ва строк
       List<int> printRequestPayload = [
         lines & 0xFF, (lines >> 8) & 0xFF,
@@ -512,10 +462,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       // Отправляем пустые данные (0x00 = белый цвет)
       List<int> blankData = List.filled(lines * 48, 0x00);
-      for (int i = 0; i < blankData.length; i += 480) {
-        int end = (i + 480 < blankData.length) ? i + 480 : blankData.length;
+      for (int i = 0; i < blankData.length; i += _protocol.chunkSize) {
+        int end = (i + _protocol.chunkSize < blankData.length) ? i + _protocol.chunkSize : blankData.length;
         await _char03!.write(blankData.sublist(i, end), withoutResponse: true);
-        await Future.delayed(const Duration(milliseconds: 15));
+        await Future.delayed(_protocol.interChunkDelay);
       }
 
       await _char01!.write(_makeCommandSimple(0xAD, [0x00]), withoutResponse: true);
@@ -548,10 +498,6 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       }
     }
     return crc;
-  }
-  List<int> _makeCommandWithCrc(int cmd, List<int> payload) {
-    int crc = _calculateCrc8(payload);
-    return [0x22, 0x21, cmd, 0x00, payload.length & 0xFF, (payload.length >> 8) & 0xFF, ...payload, crc, 0xFF];
   }
   List<int> _makeCommandSimple(int cmd, List<int> payload) {
     return [0x22, 0x21, cmd, 0x00, payload.length & 0xFF, (payload.length >> 8) & 0xFF, ...payload, 0x00, 0x00];
