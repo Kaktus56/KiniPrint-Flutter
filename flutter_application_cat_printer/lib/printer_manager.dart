@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -39,6 +38,8 @@ class PrinterManager extends ChangeNotifier {
   bool _isAutoConnecting = false;
   bool get isAutoConnecting => _isAutoConnecting;
   bool _isConnecting = false;
+  bool _autoConnectCancelled = false;
+  Future<bool>? _autoConnectTask;
   bool _autoConnectEnabled = true;
   bool get autoConnectEnabled => _autoConnectEnabled;
 
@@ -49,6 +50,35 @@ class PrinterManager extends ChangeNotifier {
 
   PrinterManager() { _initBluetooth(); }
 
+    Future<void> _initBluetooth() async {
+    final prefs = await SharedPreferences.getInstance();
+    _autoConnectEnabled = prefs.getBool('auto_connect_enabled') ?? true;
+    _adapterSub = FlutterBluePlus.adapterState.listen(_applyAdapterState);
+  }
+
+  /// Single entry point for adapter changes: stream events and the Windows probe
+  /// both go through here, so the UI can never disagree with the manager.
+  void _applyAdapterState(BluetoothAdapterState state) {
+    _btState = state;
+    if (state != BluetoothAdapterState.on) {
+      _isConnected = false;
+      _batteryLevel = -1;
+      _char01 = null;
+      _char03 = null;
+      _device = null;
+      _scanResults = []; // stale devices are unreachable now
+      _batteryTimer?.cancel();
+      _batteryTimer = null;
+    }
+    notifyListeners();
+    if (state == BluetoothAdapterState.on) {
+      _autoConnectCancelled = false;
+      _autoConnectTask = _tryAutoConnect();
+      //_tryAutoConnect();
+    }
+  }
+
+  /* // OLD _initBluetooth
   Future<void> _initBluetooth() async {
     final prefs = await SharedPreferences.getInstance();
     _autoConnectEnabled = prefs.getBool('auto_connect_enabled') ?? true;
@@ -67,33 +97,7 @@ class PrinterManager extends ChangeNotifier {
       notifyListeners();
     });
   }
-
-    /// Windows workaround: the adapterState stream can stay stale after startup.
-  /// A real scan tells us whether the radio is actually on.
-  /// No-op elsewhere: on Android the stream works.
-  Future<void> refreshAdapterState() async {
-    if (!Platform.isWindows) return;
-    if (_isConnected) {
-      if (_btState != BluetoothAdapterState.on) {
-        _btState = BluetoothAdapterState.on;
-        notifyListeners();
-      }
-      return;
-    }
-    if (_isConnecting || _isAutoConnecting || _isScanning) return;
-    debugPrint('Adapter probe: cached=$_btState, now=${FlutterBluePlus.adapterStateNow}');
-    try {
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 1));
-      if (_btState != BluetoothAdapterState.on) {
-        debugPrint('Adapter probe: scan succeeded -> adapter ON');
-        _btState = BluetoothAdapterState.on;
-        notifyListeners();
-        _tryAutoConnect();
-      }
-    } catch (e) {
-      debugPrint('Adapter probe: scan failed -> $e');
-    }
-  }
+  */
 
   // API для будущего окна настроек
   Future<void> setAutoConnectEnabled(bool value) async {
@@ -106,7 +110,13 @@ class PrinterManager extends ChangeNotifier {
 
   Future<void> startScan() async {
     if (_btState != BluetoothAdapterState.on) return;
-    if (_isAutoConnecting || _isConnecting) return;
+    if (_isConnecting) return;
+    // Manual scan preempts background auto-connect instead of being blocked by it.
+    if (_isAutoConnecting) {
+      _autoConnectCancelled = true;
+      await FlutterBluePlus.stopScan();
+      try { await _autoConnectTask; } catch (_) {}
+    }
     await _scanSub?.cancel();
     //_scanResults = [];
     _isScanning = true;
@@ -228,7 +238,7 @@ class PrinterManager extends ChangeNotifier {
     }
   }
 
-  Future<bool> _tryAutoConnect({bool manual = false}) async {
+Future<bool> _tryAutoConnect({bool manual = false}) async {
   if (!manual && !_autoConnectEnabled) return false;
   if (_isConnected) return false;
   if (_isAutoConnecting || _isScanning) {
@@ -237,29 +247,28 @@ class PrinterManager extends ChangeNotifier {
   }
   if (_btState != BluetoothAdapterState.on) return false;
 
-  final prefs = await SharedPreferences.getInstance();
-  final lastId = prefs.getString('last_printer_id');
-  if (lastId == null) return false;
-
-  //final scanSeconds = manual ? 15 : 5;
-  //debugPrint('Поиск принтера $lastId (${scanSeconds}с, manual=$manual)...');
+  // Claim the slot BEFORE any await: otherwise a second caller slips in
+  // during the prefs read and starts a concurrent scan.
   _isAutoConnecting = true;
-  //_isScanning = true;
   notifyListeners();
 
-  // Принтер «просыпается» не сразу, поэтому одно окно часто пустое.
-  // Делаем несколько окон с паузами; нашли — выходим досрочно.
+  final attempts = manual
+        ? BleDefaults.reconnectAttempts
+        : BleDefaults.autoConnectAttempts;
+  final windowSeconds = manual
+        ? BleDefaults.reconnectWindowSeconds
+        : BleDefaults.autoConnectWindowSeconds;
 
-  //final attempts = manual ? 4 : 2;
-  //const windowSeconds = 6;
-
-  final attempts = manual ? BleDefaults.reconnectAttempts : BleDefaults.autoConnectAttempts;
-  final windowSeconds = manual ? BleDefaults.reconnectWindowSeconds : BleDefaults.autoConnectWindowSeconds;
-
-
-  //BluetoothDevice? target;
   try {
+    final prefs = await SharedPreferences.getInstance();
+    final lastId = prefs.getString('last_printer_id');
+    if (lastId == null) return false;
+
     for (int i = 1; i <= attempts; i++) {
+      if (_autoConnectCancelled) {
+        debugPrint('Автоподключение прервано ручным сканом.');
+        return false;
+      }
       debugPrint('Поиск принтера $lastId: попытка $i/$attempts (${windowSeconds}с)...');
       final target = await _scanForPrinter(lastId, windowSeconds);
       if (target != null) {
@@ -273,8 +282,7 @@ class PrinterManager extends ChangeNotifier {
     }
     debugPrint('Принтер $lastId не найден после $attempts попыток.');
     return false;
-  }
-  finally {
+  } finally {
     _isAutoConnecting = false;
     _isScanning = false;
     await _scanSub?.cancel();
@@ -310,7 +318,13 @@ class PrinterManager extends ChangeNotifier {
     return target;
   }
 
-  Future<bool> reconnect() => _tryAutoConnect(manual: true);
+  //Future<bool> reconnect() => _tryAutoConnect(manual: true);
+
+  Future<bool> reconnect() {
+    _autoConnectCancelled = false;
+    _autoConnectTask = _tryAutoConnect(manual: true);
+    return _autoConnectTask!;
+  }
 
   void _parsePrinterResponse(List<int> data) {
     if (data.length < 6) return; // Слишком короткий пакет

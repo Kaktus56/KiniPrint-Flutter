@@ -224,8 +224,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // Когда приложение возвращается на экран, принудительно обновляем UI
     if (state == AppLifecycleState.resumed) {
       debugPrint("App resumed, refreshing UI...");
-      _printer.refreshAdapterState();
-      
+
       if (mounted && _cachedOriginal != null && _currentMode == 0) {
         _updatePreview(); // Принудительный пересчет и перерисовка
       }

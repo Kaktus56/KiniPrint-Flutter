@@ -26,7 +26,6 @@ class FiltersTopBar extends StatelessWidget {
               selected: {state.currentMode},
               onSelectionChanged: (Set<int> selection) {
                 state.currentMode = selection.first;
-                state.notifyChanged(); 
                 state.updatePreview();
               },
             ),

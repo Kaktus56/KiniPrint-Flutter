@@ -240,20 +240,21 @@ class AppState extends ChangeNotifier {
 
   Future<void> updatePreview() async {
     saveSettingsDeferred();
+    // Notify unconditionally: callers may have changed state even when there is
+    // nothing to render (no photo loaded). Otherwise reset/toggle would be inert.
+    notifyChanged();
     // No photo loaded: clear the preview instead of returning silently.
     if (currentMode == 0 && _originalFile == null) {
       if (!_disposed && _previewImage != null) {
         _previewImage?.dispose();
         _previewImage = null;
         _packedData = null;
-        notifyChanged();
       }
       return;
     }
     if (_disposed) return;
     final requestId = ++_previewRequestId;
     _isProcessing = true;
-    notifyChanged();
     try {
       img.Image? sourceImage;
       if (currentMode == 0) {
