@@ -7,6 +7,11 @@ import '../app_scope.dart';
 Future<void> showDeviceListDialog(BuildContext context) async {
   final printer = PrinterScope.read(context);
   if (printer.btState != BluetoothAdapterState.on) {
+    
+    // TEMP probe: будит ли вызов платформы стрим адаптера на Windows?
+    final supported = await FlutterBluePlus.isSupported;
+    debugPrint('isSupported=$supported, btState=${printer.btState}');
+    
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Включите Bluetooth!')),
     );

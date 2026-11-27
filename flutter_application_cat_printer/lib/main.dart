@@ -28,6 +28,7 @@ import 'brush_processor.dart';
 import 'widgets/common.dart';
 import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
+import 'widgets/filters_top_bar.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -262,7 +263,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _resetAll() => _state.resetAll();
   void _saveSettingsDeferred() => _state.saveSettingsDeferred();
   void _saveSettings() => _state.saveSettings();
   Future<void> _loadSettings() => _state.loadSettings();
@@ -270,44 +270,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void _schedulePreviewUpdate() => _state.schedulePreviewUpdate();
   Future<void> _updatePreview() => _state.updatePreview();
   void _commitStroke(Size widgetSize) => _state.commitStroke(widgetSize);
-
-  void _showFeedDialog() {
-    final TextEditingController feedController = TextEditingController(text: "20");
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Прокрутить бумагу'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text("Введите высоту прокрутки в миллиметрах (10 - 50 мм)."),
-            const SizedBox(height: 16),
-            TextField(
-              controller: feedController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Длина (мм)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-          FilledButton(
-            onPressed: () {
-              int mm = int.tryParse(feedController.text) ?? 20;
-              // 1 мм примерно равен 8 "строкам" (пикселям) для термопринтера
-              int lines = (mm * 8).clamp(10, 400); 
-              _printer.feedPaper(lines);
-              Navigator.pop(ctx);
-            }, 
-            child: const Text('Выдвинуть')
-          ),
-        ],
-      ),
-    );
-  }
 
   void _startPrint() async {
     if (_packedData == null || !_printer.isConnected) return;
@@ -340,69 +302,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       children: [
         // ... весь существующий Column, который был внутри _buildFiltersPanel ...
         // (SegmentedButton, TextField, ExpandableSection-ы и т.д.)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SegmentedButton<int>(
-                    segments: const [
-                      ButtonSegment(value: 0, label: Text('Фото'), icon: Icon(Icons.image)),
-                      ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
-                    ],
-                    selected: {_currentMode},
-                    onSelectionChanged: (Set<int> newSelection) {
-                      setState(() {
-                        _currentMode = newSelection.first;
-                      });
-                      _updatePreview();
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Кнопка прокрутки
-                IconButton.filledTonal(
-                  onPressed: _printer.isConnected ? _showFeedDialog : null,
-                  icon: const Icon(Icons.south),
-                  tooltip: 'Выдвинуть бумагу',
-                ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert),
-                  tooltip: 'Меню',
-                  onSelected: (value) {
-                    if (value == 'reset_all') {
-                      _resetAll();
-                    } else if (value == 'about') {
-                      showAboutDialog(
-                        context: context,
-                        applicationName: 'Cat Printer',
-                        applicationVersion: 'v1.0.0',
-                        applicationLegalese: 'Сделано с любовью для чековых принтеров.',
-                      );
-                    }
-                  },
-                  itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-                    const PopupMenuItem<String>(
-                      value: 'reset_all',
-                      child: ListTile(
-                        leading: Icon(Icons.restart_alt, color: Colors.red),
-                        title: Text('Сбросить всё'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    const PopupMenuItem<String>(
-                      value: 'about',
-                      child: ListTile(
-                        leading: Icon(Icons.info_outline),
-                        title: Text('О программе'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+          const FiltersTopBar(),
           // Если текстовый режим, показываем настройки текста
           if (_currentMode == 1)
             Card(
