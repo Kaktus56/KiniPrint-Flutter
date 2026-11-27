@@ -169,10 +169,10 @@ class _PreviewAreaState extends State<PreviewArea> {
                             child: CustomPaint(
                               painter: BrushOverlayPainter(
                                 stroke: brush.currentStroke,
-                                previewSize: previewImage != null
-                                    ? Size(previewImage.width.toDouble(),
-                                        previewImage.height.toDouble())
-                                    : Size.zero,
+                                previewSize: Size(
+                                  previewImage.width.toDouble(),
+                                  previewImage.height.toDouble()
+                                  ),
                                 brushSize: brush.size,
                                 originalWidth: state.activeSourceImage != null
                                     ? state.activeSourceImage!.width.toDouble()
