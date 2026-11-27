@@ -6,12 +6,11 @@ import '../app_scope.dart';
 /// Shows the printer picker. Warns and returns if Bluetooth is off.
 Future<void> showDeviceListDialog(BuildContext context) async {
   final printer = PrinterScope.read(context);
+  // Windows: the adapter stream may be stale; verify with a real operation.
+  await printer.refreshAdapterState();
+  if (!context.mounted) return;
+
   if (printer.btState != BluetoothAdapterState.on) {
-    
-    // TEMP probe: будит ли вызов платформы стрим адаптера на Windows?
-    final supported = await FlutterBluePlus.isSupported;
-    debugPrint('isSupported=$supported, btState=${printer.btState}');
-    
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Включите Bluetooth!')),
     );

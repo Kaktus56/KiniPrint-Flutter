@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
@@ -65,6 +66,33 @@ class PrinterManager extends ChangeNotifier {
       }
       notifyListeners();
     });
+  }
+
+    /// Windows workaround: the adapterState stream can stay stale after startup.
+  /// A real scan tells us whether the radio is actually on.
+  /// No-op elsewhere: on Android the stream works.
+  Future<void> refreshAdapterState() async {
+    if (!Platform.isWindows) return;
+    if (_isConnected) {
+      if (_btState != BluetoothAdapterState.on) {
+        _btState = BluetoothAdapterState.on;
+        notifyListeners();
+      }
+      return;
+    }
+    if (_isConnecting || _isAutoConnecting || _isScanning) return;
+    debugPrint('Adapter probe: cached=$_btState, now=${FlutterBluePlus.adapterStateNow}');
+    try {
+      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 1));
+      if (_btState != BluetoothAdapterState.on) {
+        debugPrint('Adapter probe: scan succeeded -> adapter ON');
+        _btState = BluetoothAdapterState.on;
+        notifyListeners();
+        _tryAutoConnect();
+      }
+    } catch (e) {
+      debugPrint('Adapter probe: scan failed -> $e');
+    }
   }
 
   // API для будущего окна настроек
