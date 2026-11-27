@@ -51,7 +51,7 @@ class AppState extends ChangeNotifier {
   bool isTransformEnabled = AppDefaults.isTransformEnabled;
   bool isFiltersEnabled = AppDefaults.isFiltersEnabled;
   bool isBinarizeEnabled = AppDefaults.isBinarizeEnabled;
-  TextAlign textAlign = TextAlign.left;
+  TextAlign textAlign = AppDefaults.textAlign;
   Map<String, bool> expandedStates = {};
   int currentMode = 0;
 
@@ -168,17 +168,16 @@ class AppState extends ChangeNotifier {
     expandedStates = Map<String, bool>.from(s['expandedStates'] ?? {});
     // Session-only brush flags (isEraser/isLocked/isEnabled) are deliberately
     // not restored: a persisted "enabled" would demand a persisted mask too.
-    brush.size = (s['brushSize'] as double)
-        .clamp(AppDefaults.brushMinSize, AppDefaults.brushMaxSize)
-        .toDouble();
-    brush.colorIsBlack = s['brushColorIsBlack'] as bool;
-    final alignName = s['textAlign'] as String;
-    textAlign = TextAlign.values.firstWhere(
-      (a) => a.name == alignName,
-      orElse: () => TextAlign.left,
-    );
+    brush.size = s['brushSize'];
+    brush.colorIsBlack = s['brushColorIsBlack'];
+    textAlign = _alignFromName(s['textAlign']);
     notifyChanged();
   }
+
+  static TextAlign _alignFromName(String name) => TextAlign.values.firstWhere(
+        (a) => a.name == name,
+        orElse: () => AppDefaults.textAlign,
+      );
 
   Future<void> loadSettings() async {
     final s = await SettingsManager.load();
@@ -452,7 +451,7 @@ class AppState extends ChangeNotifier {
 
   void resetText() {
     fontSize = AppDefaults.fontSize;
-    textAlign = TextAlign.left;
+    textAlign = AppDefaults.textAlign;
     updatePreview();
   }
 
@@ -491,7 +490,7 @@ class AppState extends ChangeNotifier {
     isCropEnabled = AppDefaults.isCropEnabled;
     isPatternEnabled = AppDefaults.isPatternEnabled;
     brush.isEnabled = AppDefaults.isBrushEnabled;
-    textAlign = TextAlign.left;
+    textAlign = AppDefaults.textAlign;
     expandedStates = {};
     notifyChanged();
     schedulePreviewUpdate();

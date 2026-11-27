@@ -1,14 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:image/image.dart' as img;
-import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/foundation.dart';
-
-import 'package:flutter/services.dart'; // ДЛЯ КЛАВИАТУРЫ 
-import 'package:flutter/gestures.dart'; // ДЛЯ МЫШИ 
 
 import 'dart:math' as math;
 
@@ -17,11 +11,10 @@ import 'app_state.dart';
 import 'app_settings.dart';
 import 'app_scope.dart';
 import 'printer_manager.dart';
-import 'brush_processor.dart';
-import 'widgets/common.dart';
 import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
 import 'widgets/filters_panel.dart';
+import 'widgets/preview_area.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -82,22 +75,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     late final PrinterManager _printer;
     bool _scopesBound = false;
 
-    // Локальное состояние UI (остаётся в виджете)
-    Offset? _hoverPos;
-    bool _isDrawing = false;
-    late final bool Function(KeyEvent) _eraserKeyHandler;
-
-    // --- Переходные аксессоры: состояние теперь в AppState.
-    // Исчезнут на шаге 2 при выносе виджетов. Тело UI не меняется. ---
-    BrushProcessor get _brush => _state.brush;
-    ui.Image? get _previewImage => _state.previewImage;
-    Uint8List? get _packedData => _state.packedData;
-    bool get _isProcessing => _state.isProcessing;
-    img.Image? get _cachedOriginal => _state.cachedOriginal;
-    img.Image? get activeSourceImage => _state.activeSourceImage;
-
-    int get _currentMode => _state.currentMode;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -120,18 +97,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initAsync();
     });
-
-    _eraserKeyHandler = (event) {
-    if (event is KeyDownEvent &&
-      event.logicalKey == LogicalKeyboardKey.keyE &&
-      _currentMode == 0 &&
-      _brush.isEnabled) {
-        setState(() => _brush.isEraser = !_brush.isEraser);
-        return true;
-      }
-    return false;
-    };
-    HardwareKeyboard.instance.addHandler(_eraserKeyHandler);
   }
 
   Future<void> _initAsync() async {
@@ -145,7 +110,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // so they are not disposed here.
     _state.saveSettings();
     WidgetsBinding.instance.removeObserver(this);
-    HardwareKeyboard.instance.removeHandler(_eraserKeyHandler);
     super.dispose();
   }
 
@@ -155,7 +119,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       debugPrint("App resumed, refreshing UI...");
 
-      if (mounted && _cachedOriginal != null && _currentMode == 0) {
+      if (mounted && _state.cachedOriginal != null && _state.currentMode == 0) {
         _updatePreview(); // Принудительный пересчет и перерисовка
       }
     } else if (state == AppLifecycleState.paused) {
@@ -185,30 +149,20 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pickImage() async {
-    final ok = await _state.pickImage();
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ошибка загрузки. Попробуйте другое фото.')),
-      );
-    }
-  }
-
   void _saveSettings() => _state.saveSettings();
   Future<void> _loadSettings() => _state.loadSettings();
   Future<void> _retrieveLostData() => _state.retrieveLostData();
   Future<void> _updatePreview() => _state.updatePreview();
-  void _commitStroke(Size widgetSize) => _state.commitStroke(widgetSize);
 
   void _startPrint() async {
-    if (_packedData == null || !_printer.isConnected) return;
+    if (_state.packedData == null || !_printer.isConnected) return;
     
     // Окно подтверждения
     bool? confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Начать печать?'),
-        content: Text('Будет отправлено ${_packedData!.length ~/ 48} строк.'),
+        content: Text('Будет отправлено ${_state.packedData!.length ~/ 48} строк.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Печать')),
@@ -219,122 +173,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (confirm != true) return;
 
     // Используем уже готовые данные, которые были получены при обработке предпросмотра
-    await _printer.printImageData(_packedData!, 48,);
+    await _printer.printImageData(_state.packedData!, 48,);
     
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Печать завершена!')));
-  }
-
-  Widget _buildImageArea() {
-    // Если мы в режиме КАРТИНКИ и картинки нет - показываем кнопку выбора.
-    // Если мы в режиме ТЕКСТА - кнопка выбора картинки не нужна.
-    if (_currentMode == 0 && _cachedOriginal == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.image, size: 64, color: Colors.grey[400]),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _pickImage,
-              icon: const Icon(Icons.folder_open),
-              label: const Text("Выбрать изображение"),
-            )
-          ],
-        ),
-      );
-    }
-
-      return LayoutBuilder(
-      builder: (context, constraints) {
-        return Listener(
-          onPointerDown: (event) {
-            if (!_brush.isEnabled || _brush.isLocked) return;
-            bool isBlack = _brush.colorIsBlack;
-            if (event.kind == PointerDeviceKind.mouse) {
-              if (event.buttons == kSecondaryMouseButton) isBlack = true;
-              if (event.buttons == kPrimaryMouseButton) isBlack = false;
-            }
-            _isDrawing = true;
-            setState(() => _brush.currentStroke = [event.localPosition]);
-          },
-          onPointerMove: (event) {
-            if (event.kind == PointerDeviceKind.mouse) {
-              setState(() => _hoverPos = event.localPosition);
-            }
-            if (_isDrawing && _brush.isEnabled && !_brush.isLocked) {
-              setState(() => _brush.currentStroke.add(event.localPosition));
-            }
-          },
-          onPointerUp: (event) {
-            if (_isDrawing) {
-              _isDrawing = false;
-              _commitStroke(constraints.biggest);
-            }
-          },
-          child: GestureDetector(
-            onPanStart: (details) {
-              if (!_brush.isEnabled || _brush.isLocked) return;
-              _isDrawing = true;
-              setState(() => _brush.currentStroke = [details.localPosition]);
-            },
-            onPanUpdate: (details) {
-              if (_isDrawing && _brush.isEnabled && !_brush.isLocked) {
-                setState(() => _brush.currentStroke.add(details.localPosition));
-              }
-            },
-            onPanEnd: (details) {
-              if (_isDrawing) {
-                _isDrawing = false;
-                _commitStroke(constraints.biggest);
-              }
-            },
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (_previewImage != null) PixelImageWidget(image: _previewImage),
-                        if (_isProcessing)
-                          const ExcludeSemantics(
-                            child: Center(child: CircularProgressIndicator()),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                
-                // Оверлей для плавного рисования
-                if (_brush.isEnabled)
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: BrushOverlayPainter(
-                        stroke: _brush.currentStroke,
-                        previewSize: _previewImage != null ? Size(_previewImage!.width.toDouble(), _previewImage!.height.toDouble()) : Size.zero,
-                        brushSize: _brush.size,
-                        originalWidth: activeSourceImage != null ? activeSourceImage!.width.toDouble() : 1.0,
-                        color: _brush.colorIsBlack ? Colors.black : Colors.white,
-                        isEraser: _brush.isEraser,
-                        hoverPos: _hoverPos,
-                      ),
-                    ),
-                  ),
-                  
-                if (_currentMode == 0)
-                  Positioned(
-                    top: 8, right: 8,
-                    child: FloatingActionButton.small(
-                      onPressed: _pickImage,
-                      child: const Icon(Icons.edit),
-                    ),
-                  )
-              ],
-            ),
-          ),
-        );
-      }
-    );
   }
 
   @override
@@ -371,7 +212,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         child: Container(
                           color: Colors.grey[200],
                           padding: const EdgeInsets.all(16),
-                          child: _buildImageArea(), // <-- ВЕРНУЛИ КАРТИНКУ
+                          child: const PreviewArea(), // <-- ВЕРНУЛИ КАРТИНКУ
                         ),
                       ),
                       Container(
@@ -409,7 +250,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         height: previewHeight,
                         child: Container(
                           color: Colors.grey[200],
-                          child: _buildImageArea(),
+                          child: const PreviewArea(),
                         ),
                       ),
 
