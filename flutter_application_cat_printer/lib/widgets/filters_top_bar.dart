@@ -1,7 +1,7 @@
 // Visuals unchanged. Fix: the feed button now reacts to connect/disconnect.
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
-import '../printer_manager.dart';
+import '../printer/printer_manager.dart';
 
 class FiltersTopBar extends StatelessWidget {
   const FiltersTopBar({super.key});

@@ -85,7 +85,7 @@ class BrushOverlayPainter extends CustomPainter {
     // Рисуем текущую линию (пока палец/мышь нажаты)
     if (stroke.isNotEmpty) {
       final paint = Paint()
-        ..color = isEraser ? Colors.transparent : color.withOpacity(0.7)
+        ..color = isEraser ? Colors.transparent : color.withValues(alpha: 0.7)
         ..style = PaintingStyle.stroke
         ..strokeWidth = onScreenBrushSize * 2
         ..strokeCap = StrokeCap.round

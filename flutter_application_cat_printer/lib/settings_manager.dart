@@ -60,10 +60,11 @@ class SettingsManager {
   static Future<void> save(Map<String, dynamic> s) async {
     final prefs = await SharedPreferences.getInstance();
     for (final entry in s.entries) {
-      final k = '${_prefix}${entry.key}';
+      final k = '$_prefix${entry.key}';
       final v = entry.value;
-      if (v is bool) await prefs.setBool(k, v);
-      else if (v is int) await prefs.setInt(k, v);
+      if (v is bool) {
+        await prefs.setBool(k, v);
+      } else if (v is int) await prefs.setInt(k, v);
       else if (v is double) await prefs.setDouble(k, v);
       else if (v is String) await prefs.setString(k, v);
       else if (v is Map<String, bool>) {

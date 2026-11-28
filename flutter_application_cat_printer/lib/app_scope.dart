@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_settings.dart';
 import 'app_state.dart';
-import 'printer_manager.dart';
+import 'printer/printer_manager.dart';
 
 class AppSettingsScope extends InheritedNotifier<AppSettings> {
   const AppSettingsScope({

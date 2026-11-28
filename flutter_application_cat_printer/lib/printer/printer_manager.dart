@@ -3,12 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-//import 'printer/protocols/mxw01.dart';
-import 'app_settings.dart';
-import 'printer/printer_protocol.dart';
-import 'printer/protocol_registry.dart';
-
-import 'app_defaults.dart';
+import '../app_settings.dart';
+import '../app_defaults.dart';
+import 'printer_protocol.dart';
+import 'protocol_registry.dart';
 
 class PrinterManager extends ChangeNotifier {
   BluetoothDevice? _device;
@@ -263,7 +261,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
         debugPrint('Автоподключение прервано ручным сканом.');
         return false;
       }
-      debugPrint('Поиск принтера $lastId: попытка $i/$attempts (${windowSeconds}с)...');
+      debugPrint('Поиск принтера $lastId: попытка $i/$attempts ($windowSecondsс)...');
       final target = await _scanForPrinter(lastId, windowSeconds);
       if (target != null) {
         debugPrint('Принтер найден, подключаемся...');

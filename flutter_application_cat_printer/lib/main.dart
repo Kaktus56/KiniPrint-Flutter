@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:flutter/foundation.dart';
 
 import 'dart:math' as math;
 
@@ -10,7 +8,7 @@ import 'dart:math' as math;
 import 'app_state.dart';
 import 'app_settings.dart';
 import 'app_scope.dart';
-import 'printer_manager.dart';
+import 'printer/printer_manager.dart';
 import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
 import 'widgets/filters_panel.dart';
