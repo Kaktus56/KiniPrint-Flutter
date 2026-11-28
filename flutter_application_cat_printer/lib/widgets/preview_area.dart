@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../app_scope.dart';
 import '../app_state.dart';
+import '../theme/app_tokens.dart';
 import 'common.dart';
 
 class PreviewArea extends StatefulWidget {
@@ -140,7 +141,8 @@ class _PreviewAreaState extends State<PreviewArea> {
                       ? SystemMouseCursors.none
                       : SystemMouseCursors.basic,
                   child: Container(
-                    color: Colors.grey[200],
+                    color: context.tokens.previewBackground,
+                    //color: Colors.grey[200],
                     width: double.infinity,
                     height: double.infinity,
                     child: Stack(

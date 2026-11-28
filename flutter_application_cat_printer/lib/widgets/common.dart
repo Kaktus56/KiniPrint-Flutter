@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../theme/app_tokens.dart';
 
 class PixelImageWidget extends StatelessWidget {
   final ui.Image? image;
@@ -138,6 +139,8 @@ class FlipControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -151,8 +154,10 @@ class FlipControl extends StatelessWidget {
               onPressed: onFlipH,
               icon: const Icon(Icons.flip),
               style: IconButton.styleFrom(
-                backgroundColor: flipH ? Colors.blue[100] : Colors.grey[200],
-                foregroundColor: flipH ? Colors.blue[800] : Colors.black87,
+                backgroundColor: flipH ? cs.secondaryContainer : cs.surfaceContainerHighest,
+                foregroundColor: flipH ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+                //backgroundColor: flipH ? Colors.blue[100] : Colors.grey[200],
+                //foregroundColor: flipH ? Colors.blue[800] : Colors.black87,
               ),
             ),
             IconButton.filledTonal(
@@ -164,8 +169,10 @@ class FlipControl extends StatelessWidget {
                 child: Icon(Icons.flip),
               ),
               style: IconButton.styleFrom(
-                backgroundColor: flipV ? Colors.blue[100] : Colors.grey[200],
-                foregroundColor: flipV ? Colors.blue[800] : Colors.black87,
+                backgroundColor: flipH ? cs.secondaryContainer : cs.surfaceContainerHighest,
+                foregroundColor: flipH ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+                //backgroundColor: flipV ? Colors.blue[100] : Colors.grey[200],
+                //foregroundColor: flipV ? Colors.blue[800] : Colors.black87,
               ),
             ),
           ],
@@ -190,6 +197,8 @@ class LockControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -199,8 +208,10 @@ class LockControl extends StatelessWidget {
           icon: Icon(isLocked ? Icons.lock : Icons.lock_open),
           iconSize: 24,
           style: IconButton.styleFrom(
-            backgroundColor: isLocked ? Colors.red[100] : Colors.grey[200],
-            foregroundColor: isLocked ? Colors.red[800] : Colors.black87,
+            backgroundColor: isLocked ? context.tokens.lockedContainer : cs.surfaceContainerHighest,
+            foregroundColor: isLocked ? context.tokens.onLockedContainer : cs.onSurfaceVariant,
+            //backgroundColor: isLocked ? Colors.red[100] : Colors.grey[200],
+            //foregroundColor: isLocked ? Colors.red[800] : Colors.black87,
           ),
         ),
       ],
@@ -304,7 +315,8 @@ class _PreciseSliderState extends State<PreciseSlider> {
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.restart_alt, size: 18, color: Colors.grey),
+                icon: Icon(Icons.restart_alt, size: 18, color: context.tokens.hint),
+                //icon: const Icon(Icons.restart_alt, size: 18, color: Colors.grey),
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   widget.onChanged(widget.defaultValue); // Сброс к дефолту
@@ -373,6 +385,8 @@ class _ExpandableSectionState extends State<ExpandableSection> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6.0),
       clipBehavior: Clip.antiAlias,
@@ -403,7 +417,8 @@ class _ExpandableSectionState extends State<ExpandableSection> {
                   ),
                   // Кнопка сброса
                   IconButton(
-                    icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
+                    icon: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
+                    //icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
                     onPressed: widget.onReset,
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Сбросить',

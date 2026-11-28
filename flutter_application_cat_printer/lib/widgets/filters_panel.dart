@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app_defaults.dart';
 import '../app_scope.dart';
 import '../app_state.dart';
+import '../theme/app_tokens.dart';
 import 'common.dart';
 import 'filters_top_bar.dart';
 
@@ -22,7 +23,7 @@ class FiltersPanel extends StatelessWidget {
         _cropSection(state),
         _patternSection(state),
         _filtersSection(state),
-        _brushSection(state),
+        _brushSection(context, state),
         _binarizeSection(state),
       ],
     );
@@ -269,7 +270,7 @@ class FiltersPanel extends StatelessWidget {
   }
 
   // ================= BRUSH =================
-  Widget _brushSection(AppState state) {
+  Widget _brushSection(BuildContext context, AppState state) {
     final brush = state.brush;
     return ExpandableSection(
       title: 'Кисть (Редактор)',
@@ -324,7 +325,8 @@ class FiltersPanel extends StatelessWidget {
               icon: const Icon(Icons.cleaning_services, size: 16),
               label: const Text('Ластик'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: brush.isEraser ? Colors.orange[100] : null,
+                backgroundColor: brush.isEraser ? context.tokens.warnContainer : null,
+                //backgroundColor: brush.isEraser ? Colors.orange[100] : null,
               ),
             ),
             ElevatedButton.icon(
@@ -338,11 +340,12 @@ class FiltersPanel extends StatelessWidget {
           ],
         ),
         if (brush.isEnabled)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8.0),
             child: Text(
               "ПК: ЛКМ - Белый, ПКМ - Черный, 'E' - Ластик",
-              style: TextStyle(fontSize: 11, color: Colors.grey),
+              style: TextStyle(fontSize: 11, color: context.tokens.hint),
+              //style: TextStyle(fontSize: 11, color: Colors.grey),
               textAlign: TextAlign.center,
             ),
           ),

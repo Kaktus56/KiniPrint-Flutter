@@ -1,6 +1,7 @@
 // Was duplicated verbatim in both layouts. Visuals are unchanged.
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
+import '../theme/app_tokens.dart';
 
 class PrintButton extends StatelessWidget {
   final VoidCallback onPrint;
@@ -14,11 +15,15 @@ class PrintButton extends StatelessWidget {
     final printer = PrinterScope.of(context);
     final state = AppStateScope.of(context);
 
+    final t = context.tokens;
+
     if (printer.isTransmitting) {
       return _ProgressButton(
         progress: printer.printProgress,
-        color: Colors.red,
-        fillColor: Colors.red[100]!,
+        color: t.onErrorContainer,
+        fillColor: t.errorContainer,
+        //color: Colors.red,
+        //fillColor: Colors.red[100]!,
         label: 'ОТПРАВКА',
         suffix: '(СТОП)',
         duration: const Duration(milliseconds: 300),
@@ -30,8 +35,10 @@ class PrintButton extends StatelessWidget {
     if (printer.isPrinterPrinting) {
       return _ProgressButton(
         progress: printer.printProgress,
-        color: Colors.blue,
-        fillColor: Colors.blue[100]!,
+        color: t.onInfoContainer,
+        fillColor: t.infoContainer,
+        //color: Colors.blue,
+        //fillColor: Colors.blue[100]!,
         label: 'ПЕЧАТЬ',
         suffix: '(ЖДИТЕ...)',
         duration: const Duration(milliseconds: 100),

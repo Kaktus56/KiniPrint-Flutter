@@ -13,6 +13,7 @@ import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
 import 'widgets/filters_panel.dart';
 import 'widgets/preview_area.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -45,11 +46,8 @@ class MyApp extends StatelessWidget {
     final settings = AppSettingsScope.of(context);
     return MaterialApp(
       title: 'Cat Printer',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: settings.seedColor),
-        useMaterial3: true,
-      ),
-      // darkTheme is intentionally omitted: hardcoded panel colors would break it.
+      theme: AppTheme.light(settings.seedColor),
+      darkTheme: AppTheme.dark(settings.seedColor),
       themeMode: settings.themeMode,
       locale: settings.locale,
       home: const MainScreen(),
