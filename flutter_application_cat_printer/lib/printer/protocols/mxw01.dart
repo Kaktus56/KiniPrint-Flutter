@@ -29,6 +29,31 @@ class Mxw01Protocol implements PrinterProtocol {
   @override
   Duration get interChunkDelay => const Duration(milliseconds: 15);
 
+  @override
+  int get widthBytes => 48;
+
+  /// Frame variant used for A9 / AD: CRC and footer are sent as ZERO bytes,
+  /// not as a real CRC8 + 0xFF. This is what the working implementation does
+  /// and the printer accepts it. Do not substitute a real CRC without
+  /// hardware evidence.
+  List<int> _simpleFrame(int command, List<int> payload) {
+    return <int>[
+      0x22, 0x21, command, 0x00,
+      payload.length & 0xFF, (payload.length >> 8) & 0xFF,
+      ...payload,
+      0x00, 0x00,
+    ];
+  }
+
+  @override
+  List<int> printRequest(int totalRows, int widthBytes) => _simpleFrame(0xA9, [
+        totalRows & 0xFF, (totalRows >> 8) & 0xFF,
+        widthBytes & 0xFF, (widthBytes >> 8) & 0xFF,
+      ]);
+
+  @override
+  List<int> flushCommand() => _simpleFrame(0xAD, const [0x00]);
+
   /// 22 21 | cmd | 00 | lenLE(2) | payload | crc8 | FF
   List<int> _crcFrame(int command, List<int> payload) {
     return <int>[
@@ -62,6 +87,13 @@ class Mxw01Protocol implements PrinterProtocol {
   List<int> statusRequest() => _crcFrame(0xA1, const [0x00]);
 
   @override
+  int estimatePrintSeconds(int totalRows) {
+    // Observed throughput ~100 rows/s. Estimate only, never authoritative.
+    final s = (totalRows / 100).round();
+    return s < 2 ? 2 : s;
+  }
+
+  @override
   PrinterStatus? parseNotification(List<int> data) {
     if (data.length < 6) return null;
     if (data[0] != 0x22 || data[1] != 0x21) return null;
@@ -74,8 +106,8 @@ class Mxw01Protocol implements PrinterProtocol {
       return const PrinterStatus(printCompleted: true);
     }
     if (command == 0xA1 && payloadLength >= 4) {
-      final battery = payload[3];
-      final state = payload[0];
+      final battery = payload[3]; // payload[3];
+      final state = payload[0]; // payload[0];
       return PrinterStatus(
         batteryLevel: (battery >= 0 && battery <= 100) ? battery : null,
         isPrinting: state == 0x01 ? true : (state == 0x00 ? false : null),

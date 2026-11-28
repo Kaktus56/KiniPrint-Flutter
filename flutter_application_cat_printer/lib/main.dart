@@ -23,7 +23,7 @@ Future<void> main() async {
   await settings.load();
 
   final state = AppState();
-  final printer = PrinterManager();
+  final printer = PrinterManager(settings);
 
   runApp(
     AppSettingsScope(
@@ -173,7 +173,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (confirm != true) return;
 
     // Используем уже готовые данные, которые были получены при обработке предпросмотра
-    await _printer.printImageData(_state.packedData!, 48,);
+    await _printer.printImageData(_state.packedData!);
     
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Печать завершена!')));
   }

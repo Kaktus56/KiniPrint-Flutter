@@ -39,6 +39,19 @@ abstract class PrinterProtocol {
   List<int> intensityCommand(int heat);
   List<int> statusRequest();
 
+    /// Width of one raster row in bytes (384 px / 8 for MXW01).
+  int get widthBytes;
+
+  /// Initiate a print job of [totalRows] rows.
+  List<int> printRequest(int totalRows, int widthBytes);
+
+  /// Signal end of bulk data; the printer starts physical printing.
+  List<int> flushCommand();
+
   /// Parse one notification; null if the packet is not recognised.
   PrinterStatus? parseNotification(List<int> data);
+
+  /// Rough estimate of physical print duration, used only to drive the
+  /// progress bar fill rate. Real completion comes from 0xAA.
+  int estimatePrintSeconds(int totalRows);
 }
