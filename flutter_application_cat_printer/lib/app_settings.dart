@@ -12,7 +12,7 @@ class AppSettings extends ChangeNotifier {
   ThemeMode _themeMode = ThemeMode.light;
   Locale? _locale; // null = follow system
   int _seedColorValue = AppDefaults.seedColorValue; // Colors.blue — keeps the current look
-  int _heatIntensity = 93; // MXW01 0xA2 payload, 0..255
+  int _heatIntensity = AppDefaults.heatIntensity; // MXW01 0xA2 payload, 0..255
   String _printerProtocolId = 'mxw01';
 
   ThemeMode get themeMode => _themeMode;

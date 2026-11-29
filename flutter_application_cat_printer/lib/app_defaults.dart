@@ -53,6 +53,8 @@ class AppDefaults {
   // Настройки текста
   static const double fontSize = 24.0;
   static const TextAlign textAlign = TextAlign.left;
+
+  static const int heatIntensity = 93;
 }
 
 // BLE behavior tuning. Protocol bytes belong to the protocol layer, not here.

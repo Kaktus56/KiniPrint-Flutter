@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../printer/printer_manager.dart';
 import '../theme/app_tokens.dart';
+import '../screens/settings_screen.dart';
+import 'about_dialog.dart';
 
 class FiltersTopBar extends StatelessWidget {
   const FiltersTopBar({super.key});
@@ -48,13 +50,19 @@ class FiltersTopBar extends StatelessWidget {
             onSelected: (value) {
               if (value == 'reset_all') {
                 state.resetAll();
+              } else if (value == 'settings') {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                );
               } else if (value == 'about') {
+                showAppAboutDialog(context);
+                /*
                 showAboutDialog(
                   context: context,
                   applicationName: 'Cat Printer',
                   applicationVersion: 'v1.0.0',
                   applicationLegalese: 'Сделано с любовью для чековых принтеров.',
-                );
+                );*/
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
@@ -64,6 +72,13 @@ class FiltersTopBar extends StatelessWidget {
                   leading: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
                   title: Text('Сбросить всё'),
                   contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'settings',
+                child: ListTile(
+                  leading: Icon(Icons.settings),
+                  title: Text('Настройки'),
                 ),
               ),
               const PopupMenuItem<String>(
