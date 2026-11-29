@@ -1,6 +1,7 @@
 import 'dart:ui';
 class AppDefaults {
   static const int seedColorValue = 0xFF2196F3; // Colors.blue
+  static const int surfaceSeedValue = 0xFF2196F3; // surfaces tint, independent of accent
 
   // Настройки фильтров
   static const bool isFiltersEnabled = true;

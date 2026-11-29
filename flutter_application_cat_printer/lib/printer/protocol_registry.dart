@@ -1,11 +1,14 @@
-// Add a new printer here; nothing else in the app needs to change.
+// Single source of truth for protocol ids. To add a printer: implement
+// PrinterProtocol, then add one entry here.
 import 'printer_protocol.dart';
 import 'protocols/mxw01.dart';
 
+const String kDefaultProtocolId = Mxw01Protocol.protocolId;
+
 final Map<String, PrinterProtocol Function()> kPrinterProtocols = {
-  'mxw01': () => Mxw01Protocol(),
+  Mxw01Protocol.protocolId: () => Mxw01Protocol(),
 };
 
-/// Falls back to MXW01 if the stored id is unknown (e.g. after a downgrade).
+/// Falls back to the default if the stored id is unknown (e.g. after a downgrade).
 PrinterProtocol resolveProtocol(String id) =>
-    (kPrinterProtocols[id] ?? kPrinterProtocols['mxw01']!)();
+    (kPrinterProtocols[id] ?? kPrinterProtocols[kDefaultProtocolId]!)();

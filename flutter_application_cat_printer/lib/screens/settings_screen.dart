@@ -5,6 +5,10 @@ import '../printer/protocol_registry.dart';
 import '../widgets/about_dialog.dart';
 import '../app_defaults.dart';
 
+import '../app_defaults.dart';
+import '../theme/app_tokens.dart';
+import '../widgets/color_picker_dialog.dart';
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -119,6 +123,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onSelectionChanged: (s) => settings.setThemeMode(s.first),
             ),
           ),
+          const Divider(height: 24, indent: 16, endIndent: 16),
+          ListTile(
+            title: const Text('Акцентный цвет'),
+            subtitle: const Text('Кнопки, ползунки, заголовки, курсор кисти'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ColorDot(color: settings.seedColor),
+                IconButton(
+                  icon: const Icon(Icons.restart_alt, size: 18),
+                  tooltip: 'Сбросить',
+                  onPressed: settings.seedColorValue == AppDefaults.seedColorValue
+                      ? null
+                      : () => settings.setSeedColor(AppDefaults.seedColorValue),
+                ),
+              ],
+            ),
+            onTap: () async {
+              final c = await showColorPickerDialog(
+                context,
+                initial: settings.seedColor,
+                title: 'Акцентный цвет',
+              );
+              if (c != null) settings.setSeedColor(c.toARGB32());
+            },
+          ),
+          SwitchListTile(
+            title: const Text('Точный акцент'),
+            subtitle: const Text(
+              'Использовать выбранный hex как есть, без оттенка Material. '
+              'Может снизить контраст в тёмной теме.',
+            ),
+            value: settings.exactAccent,
+            onChanged: settings.setExactAccent,
+          ),
+          ListTile(
+            title: const Text('Оттенок фона'),
+            subtitle: const Text('Поверхности и панели. Не зависит от акцента.'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ColorDot(color: settings.surfaceSeedColor),
+                IconButton(
+                  icon: const Icon(Icons.restart_alt, size: 18),
+                  tooltip: 'Сбросить',
+                  onPressed:
+                      settings.surfaceSeedValue == AppDefaults.surfaceSeedValue
+                          ? null
+                          : () => settings.setSurfaceSeed(
+                              AppDefaults.surfaceSeedValue),
+                ),
+              ],
+            ),
+            onTap: () async {
+              final c = await showColorPickerDialog(
+                context,
+                initial: settings.surfaceSeedColor,
+                title: 'Оттенок фона',
+              );
+              if (c != null) settings.setSurfaceSeed(c.toARGB32());
+            },
+          ),
+          ListTile(
+            title: const Text('Фон предпросмотра'),
+            subtitle: Text(settings.previewBackground == null
+                ? 'Как в теме'
+                : 'Свой цвет (не меняется при смене темы)'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ColorDot(
+                  color: settings.previewBackground ??
+                      context.tokens.previewBackground,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.restart_alt, size: 18),
+                  tooltip: 'Вернуть цвет темы',
+                  onPressed: settings.previewBackground == null
+                      ? null
+                      : () => settings.setPreviewBackground(null),
+                ),
+              ],
+            ),
+            onTap: () async {
+              final c = await showColorPickerDialog(
+                context,
+                initial: settings.previewBackground ??
+                    context.tokens.previewBackground,
+                title: 'Фон предпросмотра',
+              );
+              if (c != null) settings.setPreviewBackground(c.toARGB32());
+            },
+          ),
+          const Divider(height: 24, indent: 16, endIndent: 16),
 
           _header(context, 'Информация'),
           ListTile(
@@ -140,6 +238,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         style: TextStyle(
           fontWeight: FontWeight.bold,
           color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorDot extends StatelessWidget {
+  final Color color;
+  const _ColorDot({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outlineVariant,
         ),
       ),
     );

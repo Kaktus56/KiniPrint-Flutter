@@ -47,8 +47,18 @@ class MyApp extends StatelessWidget {
     final settings = AppSettingsScope.of(context);
     return MaterialApp(
       title: 'Cat Printer',
-      theme: AppTheme.light(settings.seedColor),
-      darkTheme: AppTheme.dark(settings.seedColor),
+            theme: AppTheme.light(
+        settings.seedColor,
+        surfaceSeed: settings.surfaceSeedColor,
+        previewBackground: settings.previewBackground,
+        exactAccent: settings.exactAccent,
+      ),
+      darkTheme: AppTheme.dark(
+        settings.seedColor,
+        surfaceSeed: settings.surfaceSeedColor,
+        previewBackground: settings.previewBackground,
+        exactAccent: settings.exactAccent,
+      ),
       themeMode: settings.themeMode,
       locale: settings.locale,
       home: const MainScreen(),

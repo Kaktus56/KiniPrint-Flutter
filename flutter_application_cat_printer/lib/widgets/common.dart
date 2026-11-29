@@ -170,8 +170,8 @@ class FlipControl extends StatelessWidget {
                 child: Icon(Icons.flip),
               ),
               style: IconButton.styleFrom(
-                backgroundColor: flipH ? cs.secondaryContainer : cs.surfaceContainerHighest,
-                foregroundColor: flipH ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+                backgroundColor: flipV ? cs.secondaryContainer : cs.surfaceContainerHighest,
+                foregroundColor: flipV ? cs.onSecondaryContainer : cs.onSurfaceVariant,
               ),
             ),
           ],

@@ -5,9 +5,11 @@
 import '../printer_protocol.dart';
 
 class Mxw01Protocol implements PrinterProtocol {
-  @override
-  String get id => 'mxw01';
+  static const String protocolId = 'mxw01';
 
+  @override
+  String get id => protocolId;
+  
   @override
   String get displayName => 'MXW01 (Cat Printer)';
 
