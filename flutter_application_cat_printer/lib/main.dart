@@ -14,6 +14,7 @@ import 'widgets/bluetooth_bar.dart';
 import 'widgets/filters_panel.dart';
 import 'widgets/preview_area.dart';
 import 'theme/app_theme.dart';
+import 'theme/app_tokens.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -176,20 +177,16 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+
+    final cs = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 20,
         title: const Center(
           child: Text('CatPrinter', 
-          style: TextStyle(
-            fontWeight: FontWeight.bold, 
-            fontSize: 12
-            )
-          )
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))
         ),
-      backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
       ),
       body: Column(
         children: [
@@ -206,7 +203,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                       Expanded(
                         flex: 2,
                         child: Container(
-                          color: Colors.grey[200],
+                          color: context.tokens.previewBackground,
                           padding: const EdgeInsets.all(16),
                           child: const PreviewArea(), // <-- ВЕРНУЛИ КАРТИНКУ
                         ),
@@ -214,8 +211,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                       Container(
                         width: 350,
                         decoration: BoxDecoration(
-                          border: Border(left: BorderSide(color: Colors.grey[300]!)),
-                          color: Colors.white,
+                          border: Border(left: BorderSide(color: cs.outlineVariant)),
+                          color: cs.surface,
                         ),
                         child: Column(
                           children: [
@@ -245,12 +242,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                       SizedBox(
                         height: previewHeight,
                         child: Container(
-                          color: Colors.grey[200],
+                          color: context.tokens.previewBackground,
                           child: const PreviewArea(),
                         ),
                       ),
 
-                      const Divider(height: 1, thickness: 1, color: Colors.black12),
+                      const Divider(height: 1, thickness: 1),
 
                       // 2. ПРОКРУЧИВАЕМЫЕ НАСТРОЙКИ + КНОПКА
                       Expanded(

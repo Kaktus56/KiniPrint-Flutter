@@ -2,6 +2,7 @@
 // NOTE: autoConnectEnabled intentionally stays in PrinterManager (single source of truth).
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_defaults.dart';
 
 class AppSettings extends ChangeNotifier {
   static const String _prefix = 'app_';
@@ -10,7 +11,7 @@ class AppSettings extends ChangeNotifier {
   // Dark theme will be enabled together with the settings screen.
   ThemeMode _themeMode = ThemeMode.light;
   Locale? _locale; // null = follow system
-  int _seedColorValue = 0xFF2196F3; // Colors.blue — keeps the current look
+  int _seedColorValue = AppDefaults.seedColorValue; // Colors.blue — keeps the current look
   int _heatIntensity = 93; // MXW01 0xA2 payload, 0..255
   String _printerProtocolId = 'mxw01';
 

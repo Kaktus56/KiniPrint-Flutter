@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../app_scope.dart';
+import '../theme/app_tokens.dart';
 
 /// Shows the printer picker. Warns and returns if Bluetooth is off.
 Future<void> showDeviceListDialog(BuildContext context) async {
@@ -25,6 +26,8 @@ class DeviceListDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     // Subscribes only this dialog: scan results rebuild the list, not the screen.
     final printer = PrinterScope.of(context);
+
+    final cs = Theme.of(context).colorScheme;
 
     return AlertDialog(
       title: const Text('Выбор принтера'),
@@ -65,7 +68,7 @@ class DeviceListDialog extends StatelessWidget {
                           child: ListTile(
                             leading: Icon(
                               isPrinter ? Icons.print : Icons.devices,
-                              color: isPrinter ? Colors.green : Colors.grey,
+                              color: isPrinter ? context.tokens.iconOk : cs.onSurfaceVariant,
                             ),
                             title: Text(name),
                             subtitle: Text('RSSI: ${res.rssi} dBm'),

@@ -65,6 +65,8 @@ class BrushOverlayPainter extends CustomPainter {
   final bool isEraser;
   final Offset? hoverPos;
 
+  final Color cursorColor;
+
   BrushOverlayPainter({
     required this.stroke,
     required this.previewSize,
@@ -72,6 +74,7 @@ class BrushOverlayPainter extends CustomPainter {
     required this.originalWidth,
     required this.color,
     required this.isEraser,
+    required this.cursorColor,
     this.hoverPos,
   });
 
@@ -107,7 +110,7 @@ class BrushOverlayPainter extends CustomPainter {
     // Рисуем курсор (кружок), где сейчас находится мышь/палец
     if (hoverPos != null) {
       final cursorPaint = Paint()
-        ..color = Colors.blueAccent
+        ..color = cursorColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5;
       canvas.drawCircle(hoverPos!, onScreenBrushSize, cursorPaint);
@@ -156,8 +159,6 @@ class FlipControl extends StatelessWidget {
               style: IconButton.styleFrom(
                 backgroundColor: flipH ? cs.secondaryContainer : cs.surfaceContainerHighest,
                 foregroundColor: flipH ? cs.onSecondaryContainer : cs.onSurfaceVariant,
-                //backgroundColor: flipH ? Colors.blue[100] : Colors.grey[200],
-                //foregroundColor: flipH ? Colors.blue[800] : Colors.black87,
               ),
             ),
             IconButton.filledTonal(
@@ -171,8 +172,6 @@ class FlipControl extends StatelessWidget {
               style: IconButton.styleFrom(
                 backgroundColor: flipH ? cs.secondaryContainer : cs.surfaceContainerHighest,
                 foregroundColor: flipH ? cs.onSecondaryContainer : cs.onSurfaceVariant,
-                //backgroundColor: flipV ? Colors.blue[100] : Colors.grey[200],
-                //foregroundColor: flipV ? Colors.blue[800] : Colors.black87,
               ),
             ),
           ],
@@ -210,8 +209,6 @@ class LockControl extends StatelessWidget {
           style: IconButton.styleFrom(
             backgroundColor: isLocked ? context.tokens.lockedContainer : cs.surfaceContainerHighest,
             foregroundColor: isLocked ? context.tokens.onLockedContainer : cs.onSurfaceVariant,
-            //backgroundColor: isLocked ? Colors.red[100] : Colors.grey[200],
-            //foregroundColor: isLocked ? Colors.red[800] : Colors.black87,
           ),
         ),
       ],
@@ -286,6 +283,8 @@ class _PreciseSliderState extends State<PreciseSlider> {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: Column(
@@ -315,8 +314,7 @@ class _PreciseSliderState extends State<PreciseSlider> {
                 ),
               ),
               IconButton(
-                icon: Icon(Icons.restart_alt, size: 18, color: context.tokens.hint),
-                //icon: const Icon(Icons.restart_alt, size: 18, color: Colors.grey),
+                icon: Icon(Icons.restart_alt, size: 18, color: cs.onSurfaceVariant),
                 visualDensity: VisualDensity.compact,
                 onPressed: () {
                   widget.onChanged(widget.defaultValue); // Сброс к дефолту
@@ -418,7 +416,6 @@ class _ExpandableSectionState extends State<ExpandableSection> {
                   // Кнопка сброса
                   IconButton(
                     icon: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
-                    //icon: const Icon(Icons.restart_alt, color: Colors.redAccent),
                     onPressed: widget.onReset,
                     visualDensity: VisualDensity.compact,
                     tooltip: 'Сбросить',

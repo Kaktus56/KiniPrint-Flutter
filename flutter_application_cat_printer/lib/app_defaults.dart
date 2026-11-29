@@ -1,5 +1,7 @@
 import 'dart:ui';
 class AppDefaults {
+  static const int seedColorValue = 0xFF2196F3; // Colors.blue
+
   // Настройки фильтров
   static const bool isFiltersEnabled = true;
   static const double brightness = 1.0;

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../printer/printer_manager.dart';
+import '../theme/app_tokens.dart';
 
 class FiltersTopBar extends StatelessWidget {
   const FiltersTopBar({super.key});
@@ -57,10 +58,10 @@ class FiltersTopBar extends StatelessWidget {
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
                 value: 'reset_all',
                 child: ListTile(
-                  leading: Icon(Icons.restart_alt, color: Colors.red),
+                  leading: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
                   title: Text('Сбросить всё'),
                   contentPadding: EdgeInsets.zero,
                 ),

@@ -326,7 +326,6 @@ class FiltersPanel extends StatelessWidget {
               label: const Text('Ластик'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: brush.isEraser ? context.tokens.warnContainer : null,
-                //backgroundColor: brush.isEraser ? Colors.orange[100] : null,
               ),
             ),
             ElevatedButton.icon(
@@ -345,7 +344,6 @@ class FiltersPanel extends StatelessWidget {
             child: Text(
               "ПК: ЛКМ - Белый, ПКМ - Черный, 'E' - Ластик",
               style: TextStyle(fontSize: 11, color: context.tokens.hint),
-              //style: TextStyle(fontSize: 11, color: Colors.grey),
               textAlign: TextAlign.center,
             ),
           ),

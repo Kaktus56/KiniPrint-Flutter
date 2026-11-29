@@ -11,13 +11,16 @@ class AppTheme {
       _build(seed, Brightness.dark, AppTokens.dark);
 
   static ThemeData _build(Color seed, Brightness brightness, AppTokens tokens) {
+    final scheme = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     return ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: seed,
-        brightness: brightness,
-      ),
+      colorScheme: scheme,
       useMaterial3: true,
       extensions: <ThemeExtension<dynamic>>[tokens],
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
+        elevation: 0,
+      ),
     );
   }
 }

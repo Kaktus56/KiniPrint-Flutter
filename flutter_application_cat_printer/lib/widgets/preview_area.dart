@@ -142,7 +142,6 @@ class _PreviewAreaState extends State<PreviewArea> {
                       : SystemMouseCursors.basic,
                   child: Container(
                     color: context.tokens.previewBackground,
-                    //color: Colors.grey[200],
                     width: double.infinity,
                     height: double.infinity,
                     child: Stack(
@@ -181,6 +180,7 @@ class _PreviewAreaState extends State<PreviewArea> {
                                     : 1.0,
                                 color: brush.colorIsBlack ? Colors.black : Colors.white,
                                 isEraser: brush.isEraser,
+                                cursorColor: AppSettingsScope.of(context).seedColor,
                                 hoverPos: _hoverPos,
                               ),
                             ),
