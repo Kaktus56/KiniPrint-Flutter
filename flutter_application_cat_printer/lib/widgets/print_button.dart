@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../app_scope.dart';
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 
 class PrintButton extends StatelessWidget {
   final VoidCallback onPrint;
@@ -14,6 +15,7 @@ class PrintButton extends StatelessWidget {
     // rebuild the button alone, not the whole screen.
     final printer = PrinterScope.of(context);
     final state = AppStateScope.of(context);
+    final l = AppLocalizations.of(context);
 
     final t = context.tokens;
 
@@ -22,8 +24,7 @@ class PrintButton extends StatelessWidget {
         progress: printer.printProgress,
         color: t.onErrorContainer,
         fillColor: t.errorContainer,
-        label: 'ОТПРАВКА',
-        suffix: '(СТОП)',
+        label: (p) => l.transferProgress(p),
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOut,
         onPressed: printer.cancelPrint,
@@ -35,8 +36,7 @@ class PrintButton extends StatelessWidget {
         progress: printer.printProgress,
         color: t.onInfoContainer,
         fillColor: t.infoContainer,
-        label: 'ПЕЧАТЬ',
-        suffix: '(ЖДИТЕ...)',
+        label: (p) => l.printProgress(p),
         duration: const Duration(milliseconds: 100),
         curve: Curves.linear,
         onPressed: () {}, // physical printing cannot be cancelled after 0xAD
@@ -49,7 +49,7 @@ class PrintButton extends StatelessWidget {
       child: FilledButton.icon(
         onPressed: (state.packedData == null || !printer.isConnected) ? null : onPrint,
         icon: const Icon(Icons.print),
-        label: const Text('РАСПЕЧАТАТЬ'),
+        label: Text(l.printAction),
       ),
     );
   }
@@ -59,8 +59,7 @@ class _ProgressButton extends StatelessWidget {
   final double progress;
   final Color color;
   final Color fillColor;
-  final String label;
-  final String suffix;
+  final String Function(int percent) label;
   final Duration duration;
   final Curve curve;
   final VoidCallback onPressed;
@@ -70,7 +69,6 @@ class _ProgressButton extends StatelessWidget {
     required this.color,
     required this.fillColor,
     required this.label,
-    required this.suffix,
     required this.duration,
     required this.curve,
     required this.onPressed,
@@ -106,7 +104,7 @@ class _ProgressButton extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '$label: ${(value * 100).toInt()}% $suffix',
+                  label((value * 100).toInt()),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: color,

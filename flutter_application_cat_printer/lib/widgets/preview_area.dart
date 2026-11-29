@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app_scope.dart';
 import '../app_state.dart';
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 import 'common.dart';
 
 class PreviewArea extends StatefulWidget {
@@ -58,9 +59,10 @@ class _PreviewAreaState extends State<PreviewArea> {
 
   Future<void> _pickImage() async {
     final ok = await _state.pickImage();
+    final l = AppLocalizations.of(context);
     if (!ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ошибка загрузки. Попробуйте другое фото.')),
+        SnackBar(content: Text(l.imageLoadError)),
       );
     }
   }
@@ -68,6 +70,7 @@ class _PreviewAreaState extends State<PreviewArea> {
   @override
   Widget build(BuildContext context) {
     final state = _state;
+    final l = AppLocalizations.of(context);
     final brush = state.brush;
     final previewImage = state.previewImage;
 
@@ -76,7 +79,7 @@ class _PreviewAreaState extends State<PreviewArea> {
         child: ElevatedButton.icon(
           onPressed: _pickImage,
           icon: const Icon(Icons.add_photo_alternate),
-          label: const Text('Выбрать изображение'),
+          label: Text(l.pickImage),
         ),
       );
     }

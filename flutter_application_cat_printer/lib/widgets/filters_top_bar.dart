@@ -4,6 +4,7 @@ import '../app_scope.dart';
 import '../printer/printer_manager.dart';
 import '../theme/app_tokens.dart';
 import '../screens/settings_screen.dart';
+import '../l10n/app_localizations.dart';
 import 'about_dialog.dart';
 
 class FiltersTopBar extends StatelessWidget {
@@ -12,6 +13,7 @@ class FiltersTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppStateScope.of(context);
+    final l = AppLocalizations.of(context);
     // Non-subscribing: only the feed button below listens to the printer,
     // so print progress ticks do not rebuild the whole row.
     final printer = PrinterScope.read(context);
@@ -22,9 +24,9 @@ class FiltersTopBar extends StatelessWidget {
         children: [
           Expanded(
             child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Фото'), icon: Icon(Icons.image)),
-                ButtonSegment(value: 1, label: Text('Текст'), icon: Icon(Icons.text_fields)),
+              segments: [
+                ButtonSegment(value: 0, label: Text(l.modePhoto), icon: Icon(Icons.image)),
+                ButtonSegment(value: 1, label: Text(l.modeText), icon: Icon(Icons.text_fields)),
               ],
               selected: {state.currentMode},
               onSelectionChanged: (Set<int> selection) {
@@ -41,12 +43,12 @@ class FiltersTopBar extends StatelessWidget {
                   ? () => _showFeedDialog(context, printer)
                   : null,
               icon: const Icon(Icons.south),
-              tooltip: 'Выдвинуть бумагу',
+              tooltip: l.feedPaper,
             ),
           ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert),
-            tooltip: 'Меню',
+            tooltip: l.menu,
             onSelected: (value) {
               if (value == 'reset_all') {
                 state.resetAll();
@@ -56,13 +58,6 @@ class FiltersTopBar extends StatelessWidget {
                 );
               } else if (value == 'about') {
                 showAppAboutDialog(context);
-                /*
-                showAboutDialog(
-                  context: context,
-                  applicationName: 'Cat Printer',
-                  applicationVersion: 'v1.0.0',
-                  applicationLegalese: 'Сделано с любовью для чековых принтеров.',
-                );*/
               }
             },
             itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
@@ -70,22 +65,22 @@ class FiltersTopBar extends StatelessWidget {
                 value: 'reset_all',
                 child: ListTile(
                   leading: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
-                  title: Text('Сбросить всё'),
+                  title: Text(l.resetAll),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'settings',
                 child: ListTile(
                   leading: Icon(Icons.settings),
-                  title: Text('Настройки'),
+                  title: Text(l.settingsTitle),
                 ),
               ),
-              const PopupMenuItem<String>(
+              PopupMenuItem<String>(
                 value: 'about',
                 child: ListTile(
                   leading: Icon(Icons.info_outline),
-                  title: Text('О программе'),
+                  title: Text(l.aboutTitle),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
@@ -98,21 +93,22 @@ class FiltersTopBar extends StatelessWidget {
 }
 
 void _showFeedDialog(BuildContext context, PrinterManager printer) {
+  final l = AppLocalizations.of(context);
   final feedController = TextEditingController(text: '20');
   showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Прокрутить бумагу'),
+      title: Text(l.feedPaperTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Введите высоту прокрутки в миллиметрах (10 - 50 мм).'),
+          Text(l.feedPaperHint),
           const SizedBox(height: 16),
           TextField(
             controller: feedController,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Длина (мм)',
+            decoration: InputDecoration(
+              labelText: l.feedLengthLabel,
               border: OutlineInputBorder(),
             ),
           ),
@@ -121,7 +117,7 @@ void _showFeedDialog(BuildContext context, PrinterManager printer) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Отмена'),
+          child: Text(l.cancel)
         ),
         FilledButton(
           onPressed: () {
@@ -131,7 +127,7 @@ void _showFeedDialog(BuildContext context, PrinterManager printer) {
             printer.feedPaper(lines);
             Navigator.pop(ctx);
           },
-          child: const Text('Выдвинуть'),
+          child: Text(l.feedAction)
         ),
       ],
     ),

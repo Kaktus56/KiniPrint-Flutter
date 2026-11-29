@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'dart:math' as math;
-
+import 'l10n/app_localizations.dart';
 // Импортируем наши новые модули
 import 'app_state.dart';
 import 'app_settings.dart';
 import 'app_scope.dart';
+import 'app_defaults.dart';
 import 'printer/printer_manager.dart';
 import 'widgets/print_button.dart';
 import 'widgets/bluetooth_bar.dart';
@@ -46,7 +47,11 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = AppSettingsScope.of(context);
     return MaterialApp(
-      title: 'Cat Printer',
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: settings.locale,
+
+      title: AppDefaults.appName,
             theme: AppTheme.light(
         settings.seedColor,
         surfaceSeed: settings.surfaceSeedColor,
@@ -60,7 +65,6 @@ class MyApp extends StatelessWidget {
         exactAccent: settings.exactAccent,
       ),
       themeMode: settings.themeMode,
-      locale: settings.locale,
       home: const MainScreen(),
     );
   }
@@ -107,6 +111,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _initAsync() async {
+    _state.seedSampleText(
+      AppLocalizations.of(context).sampleText(AppDefaults.appName),
+    );
     await _loadSettings();
     await _retrieveLostData();
   }
@@ -162,17 +169,29 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Future<void> _updatePreview() => _state.updatePreview();
 
   void _startPrint() async {
+    final l = AppLocalizations.of(context);
+
     if (_state.packedData == null || !_printer.isConnected) return;
     
     // Окно подтверждения
     bool? confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Начать печать?'),
-        content: Text('Будет отправлено ${_state.packedData!.length ~/ 48} строк.'),
+        title: Text(l.printConfirmTitle),
+        content: Text(
+          l.printConfirmRows(
+            _state.packedData!.length ~/ _printer.widthBytes,
+          ),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Печать')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.printConfirmAction),
+          ),
         ],
       ),
     );
@@ -182,7 +201,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     // Используем уже готовые данные, которые были получены при обработке предпросмотра
     await _printer.printImageData(_state.packedData!);
     
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Печать завершена!')));
+    if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).printDone)),
+        );
+      }
   }
 
   @override
@@ -194,7 +217,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       appBar: AppBar(
         toolbarHeight: 20,
         title: const Center(
-          child: Text('CatPrinter', 
+          child: Text(AppDefaults.appName, 
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))
         ),
       ),

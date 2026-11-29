@@ -16,8 +16,14 @@ class AppState extends ChangeNotifier {
   // --- Tools ---
   final BrushProcessor brush = BrushProcessor();
   final ImagePicker _picker = ImagePicker();
-  final TextEditingController textController =
-      TextEditingController(text: 'Привет, Cat Printer!\nЭто тестовый чек.');
+  final TextEditingController textController = TextEditingController();
+
+  /// Seeded once by the UI, so this class needs no localization import.
+  void seedSampleText(String text) {
+    if (textController.text.isNotEmpty) return;
+    textController.text = text;
+    notifyChanged();
+  }
 
   // --- Filter values. Plain fields: notification happens where setState used to
   // happen (pipeline, resets, load). For UI-only mutations call notifyChanged(). ---

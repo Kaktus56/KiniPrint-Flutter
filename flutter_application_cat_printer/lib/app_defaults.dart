@@ -1,5 +1,7 @@
 import 'dart:ui';
 class AppDefaults {
+  static const String appName = 'CatPrinter';
+
   static const int seedColorValue = 0xFF2196F3; // Colors.blue
   static const int surfaceSeedValue = 0xFF2196F3; // surfaces tint, independent of accent
 

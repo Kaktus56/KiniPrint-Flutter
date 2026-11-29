@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import '../l10n/app_localizations.dart';
 
 Future<Color?> showColorPickerDialog(
   BuildContext context, {
   required Color initial,
   required String title,
 }) {
+  final l = AppLocalizations.of(context);
+
   Color selected = initial;
   return showDialog<Color>(
     context: context,
@@ -21,11 +24,11 @@ Future<Color?> showColorPickerDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Отмена'),
+          child: Text(l.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(ctx, selected),
-          child: const Text('Применить'),
+          child: Text(l.apply),
         ),
       ],
     ),

@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import '../app_scope.dart';
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 
 /// Shows the printer picker. Warns and returns if Bluetooth is off.
 Future<void> showDeviceListDialog(BuildContext context) async {
   final printer = PrinterScope.read(context);
+  final l = AppLocalizations.of(context);
   if (printer.btState != BluetoothAdapterState.on) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Включите Bluetooth!')),
+      SnackBar(content: Text(l.enableBluetooth)),
     );
     return;
   }
@@ -26,11 +28,12 @@ class DeviceListDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     // Subscribes only this dialog: scan results rebuild the list, not the screen.
     final printer = PrinterScope.of(context);
+    final l = AppLocalizations.of(context);
 
     final cs = Theme.of(context).colorScheme;
 
     return AlertDialog(
-      title: const Text('Выбор принтера'),
+      title: Text(l.pickPrinterTitle),
       content: SizedBox(
         width: double.maxFinite,
         height: 400,
@@ -48,19 +51,19 @@ class DeviceListDialog extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.search),
-                  label: Text(printer.isScanning ? 'Поиск...' : 'Сканировать'),
+                  label: Text(printer.isScanning ? l.searching : l.scan),
                 ),
               ),
             Expanded(
               child: printer.scanResults.isEmpty
-                  ? const Center(child: Text('Нет устройств. Нажмите Сканировать.'))
+                  ? Center(child: Text(l.noDevices))
                   : ListView.builder(
                       itemCount: printer.scanResults.length,
                       itemBuilder: (c, i) {
                         final res = printer.scanResults[i];
                         final name = res.advertisementData.advName.isNotEmpty
                             ? res.advertisementData.advName
-                            : 'Неизвестно';
+                            : l.unknownDevice;
                         // TODO(step 3): ask the protocol instead of hardcoding 'mxw01'.
                         final isPrinter = printer.isSupportedPrinter(name);
                         return Material(
@@ -71,14 +74,14 @@ class DeviceListDialog extends StatelessWidget {
                               color: isPrinter ? context.tokens.iconOk : cs.onSurfaceVariant,
                             ),
                             title: Text(name),
-                            subtitle: Text('RSSI: ${res.rssi} dBm'),
+                            subtitle: Text(l.rssiValue(res.rssi)),
                             onTap: isPrinter
                                 ? () async {
                                     // Capture before pop: the dialog context dies with the route.
                                     final messenger = ScaffoldMessenger.of(context);
                                     Navigator.pop(context);
                                     messenger.showSnackBar(
-                                      const SnackBar(content: Text('Подключение...')),
+                                      SnackBar(content: Text(l.connecting)),
                                     );
                                     await printer.connect(res.device);
                                   }
@@ -94,7 +97,7 @@ class DeviceListDialog extends StatelessWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Закрыть'),
+          child: Text(l.close),
         ),
       ],
     );

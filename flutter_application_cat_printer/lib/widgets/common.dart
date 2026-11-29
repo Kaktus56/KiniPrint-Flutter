@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 
 class PixelImageWidget extends StatelessWidget {
   final ui.Image? image;
@@ -127,6 +128,7 @@ class BrushOverlayPainter extends CustomPainter {
 // УПРАВЛЕНИЕ ОТРАЖЕНИЕМ (FLIP)
 // ==========================================
 class FlipControl extends StatelessWidget {
+  final String label;
   final bool flipH;
   final bool flipV;
   final VoidCallback onFlipH;
@@ -134,6 +136,7 @@ class FlipControl extends StatelessWidget {
 
   const FlipControl({
     super.key,
+    required this.label,
     required this.flipH,
     required this.flipV,
     required this.onFlipH,
@@ -147,7 +150,7 @@ class FlipControl extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text("Отразить", style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        Text(label, style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         const SizedBox(height: 6),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -185,11 +188,13 @@ class FlipControl extends StatelessWidget {
 // КНОПКА БЛОКИРОВКИ РИСОВАНИЯ
 // ==========================================
 class LockControl extends StatelessWidget {
+  final String label;
   final bool isLocked;
   final ValueChanged<bool> onToggle;
 
   const LockControl({
     super.key,
+    required this.label,
     required this.isLocked,
     required this.onToggle,
   });
@@ -201,7 +206,7 @@ class LockControl extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Text("Блокировка", style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        Text(label, style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         IconButton.filledTonal(
           onPressed: () => onToggle(!isLocked),
           icon: Icon(isLocked ? Icons.lock : Icons.lock_open),
@@ -320,7 +325,7 @@ class _PreciseSliderState extends State<PreciseSlider> {
                   widget.onChanged(widget.defaultValue); // Сброс к дефолту
                   _controller.text = widget.defaultValue.toStringAsFixed(widget.decimals);
                 },
-                tooltip: 'Сбросить',
+                tooltip: AppLocalizations.of(context).reset,
               ),
             ],
           ),
@@ -418,7 +423,7 @@ class _ExpandableSectionState extends State<ExpandableSection> {
                     icon: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
                     onPressed: widget.onReset,
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'Сбросить',
+                    tooltip: AppLocalizations.of(context).reset,
                   ),
                   // Стрелочка вверх/вниз
                   Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),

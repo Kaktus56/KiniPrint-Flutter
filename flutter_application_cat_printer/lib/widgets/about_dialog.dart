@@ -2,8 +2,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:package_info_plus/package_info_plus.dart';
+import '../l10n/app_localizations.dart';
+import '../app_defaults.dart';
 
 Future<void> showAppAboutDialog(BuildContext context) async {
+  final l = AppLocalizations.of(context);
   String version = '—';
   String description = '';
   try {
@@ -15,24 +18,24 @@ Future<void> showAppAboutDialog(BuildContext context) async {
   try {
     description = await rootBundle.loadString('assets/about.md');
   } catch (_) {
-    description = 'Описание недоступно.';
+    description = l.aboutUnavailable;
   }
   if (!context.mounted) return;
 
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('О программе'),
+      title: Text(l.aboutTitle),
       content: SizedBox(
         width: double.maxFinite,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('CatPrinter',
+              Text(AppDefaults.appName,
                   style: Theme.of(ctx).textTheme.titleMedium),
               const SizedBox(height: 4),
-              Text('Версия $version',
+              Text(l.appVersion(version),
                   style: Theme.of(ctx).textTheme.bodySmall),
               const SizedBox(height: 12),
               Text(description),
@@ -43,7 +46,7 @@ Future<void> showAppAboutDialog(BuildContext context) async {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('Закрыть'),
+          child: Text(l.close),
         ),
       ],
     ),

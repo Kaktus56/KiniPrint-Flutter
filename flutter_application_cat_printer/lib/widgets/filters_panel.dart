@@ -5,6 +5,7 @@ import '../app_defaults.dart';
 import '../app_scope.dart';
 import '../app_state.dart';
 import '../theme/app_tokens.dart';
+import '../l10n/app_localizations.dart';
 import 'common.dart';
 import 'filters_top_bar.dart';
 
@@ -18,13 +19,14 @@ class FiltersPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const FiltersTopBar(),
-        if (state.currentMode == 1) _textCard(state),
-        _transformSection(state),
-        _cropSection(state),
-        _patternSection(state),
-        _filtersSection(state),
+        // вызовы в build
+        if (state.currentMode == 1) _textCard(context, state),
+        _transformSection(context, state),
+        _cropSection(context, state),
+        _patternSection(context, state),
+        _filtersSection(context, state),
         _brushSection(context, state),
-        _binarizeSection(state),
+        _binarizeSection(context, state),
       ],
     );
   }
@@ -50,7 +52,8 @@ class FiltersPanel extends StatelessWidget {
   }
 
   // ================= TEXT =================
-  Widget _textCard(AppState state) {
+  Widget _textCard(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(8.0),
@@ -60,9 +63,9 @@ class FiltersPanel extends StatelessWidget {
               controller: state.textController,
               maxLines: null,
               keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'Введите текст...',
+                hintText: l.textHint,
                 isDense: true,
               ),
               // The field renders its own text; only the preview needs a rebuild.
@@ -86,7 +89,7 @@ class FiltersPanel extends StatelessWidget {
                 ),
               ],
             ),
-            _slider('Размер шрифта', state.fontSize, 10.0, 80.0, AppDefaults.fontSize,
+            _slider(l.fontSize, state.fontSize, 10.0, 80.0, AppDefaults.fontSize,
                 (v) { state.fontSize = v; state.markChanged(); }, decimals: 0),
           ],
         ),
@@ -95,30 +98,32 @@ class FiltersPanel extends StatelessWidget {
   }
 
   // ================= TRANSFORM =================
-  Widget _transformSection(AppState state) {
+  Widget _transformSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return ExpandableSection(
-      title: 'Трансформация',
-      initiallyExpanded: state.expandedStates['Трансформация'] ?? true,
+      title: l.sectionTransform,
+      initiallyExpanded: state.expandedStates['transform'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Трансформация'] = v;
+        state.expandedStates['transform'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: state.isTransformEnabled,
       onToggle: (v) { state.isTransformEnabled = v; state.markChangedNow(); },
       onReset: state.resetTransform,
       children: [
-        _slider('Поворот', state.rotation, -180, 180, AppDefaults.rotation,
+        _slider(l.rotation, state.rotation, -180, 180, AppDefaults.rotation,
             (v) { state.rotation = v; state.markChanged(); }, decimals: 0),
         const Divider(),
-        _slider('Масштаб', state.scale, 0.1, 3.0, AppDefaults.scale,
+        _slider(l.scale, state.scale, 0.1, 3.0, AppDefaults.scale,
             (v) { state.scale = v; state.markChanged(); }, decimals: 2),
         const Divider(),
-        _slider('Сдвиг X', state.offsetX, -200, 200, AppDefaults.offsetX,
+        _slider(l.offsetX, state.offsetX, -200, 200, AppDefaults.offsetX,
             (v) { state.offsetX = v; state.markChanged(); }, decimals: 0),
-        _slider('Сдвиг Y', state.offsetY, -200, 200, AppDefaults.offsetY,
+        _slider(l.offsetY, state.offsetY, -200, 200, AppDefaults.offsetY,
             (v) { state.offsetY = v; state.markChanged(); }, decimals: 0),
         const Divider(),
         FlipControl(
+          label: l.flipLabel,
           flipH: state.flipH,
           flipV: state.flipV,
           onFlipH: () { state.flipH = !state.flipH; state.markChangedNow(); },
@@ -130,37 +135,39 @@ class FiltersPanel extends StatelessWidget {
   }
 
   // ================= CROP =================
-  Widget _cropSection(AppState state) {
+  Widget _cropSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return ExpandableSection(
-      title: 'Обрезать',
-      initiallyExpanded: state.expandedStates['Обрезать'] ?? true,
+      title: l.sectionCrop,
+      initiallyExpanded: state.expandedStates['crop'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Обрезать'] = v;
+        state.expandedStates['crop'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: state.isCropEnabled,
       onToggle: (v) { state.isCropEnabled = v; state.markChangedNow(); },
       onReset: state.resetCrop,
       children: [
-        _slider('Обрезка Слева', state.cropLeft, 0.0, 0.8, AppDefaults.cropLeft,
+        _slider(l.cropLeft, state.cropLeft, 0.0, 0.8, AppDefaults.cropLeft,
             (v) { state.cropLeft = v; state.markChanged(); }, decimals: 2),
-        _slider('Обрезка Справа', state.cropRight, 0.0, 0.8, AppDefaults.cropRight,
+        _slider(l.cropRight, state.cropRight, 0.0, 0.8, AppDefaults.cropRight,
             (v) { state.cropRight = v; state.markChanged(); }, decimals: 2),
-        _slider('Обрезка Сверху', state.cropTop, 0.0, 0.8, AppDefaults.cropTop,
+        _slider(l.cropTop, state.cropTop, 0.0, 0.8, AppDefaults.cropTop,
             (v) { state.cropTop = v; state.markChanged(); }, decimals: 2),
-        _slider('Обрезка Снизу', state.cropBottom, 0.0, 0.8, AppDefaults.cropBottom,
+        _slider(l.cropBottom, state.cropBottom, 0.0, 0.8, AppDefaults.cropBottom,
             (v) { state.cropBottom = v; state.markChanged(); }, decimals: 2),
       ],
     );
   }
 
   // ================= PATTERN =================
-  Widget _patternSection(AppState state) {
+  Widget _patternSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return ExpandableSection(
-      title: 'Паттерн (Сетка)',
-      initiallyExpanded: state.expandedStates['Паттерн (Сетка)'] ?? true,
+      title: l.sectionPattern,
+      initiallyExpanded: state.expandedStates['pattern'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Паттерн (Сетка)'] = v;
+        state.expandedStates['pattern'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: state.isPatternEnabled,
@@ -223,45 +230,46 @@ class FiltersPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        _slider('Отступ (px)', state.patternSpacing, 0.0, 100.0, AppDefaults.patternSpacing,
+        _slider(l.patternSpacing, state.patternSpacing, 0.0, 100.0, AppDefaults.patternSpacing,
             (v) { state.patternSpacing = v; state.markChanged(); }, decimals: 0),
       ],
     );
   }
 
   // ================= COLOR / FILTERS =================
-  Widget _filtersSection(AppState state) {
+  Widget _filtersSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return ExpandableSection(
-      title: 'Цвет и Фильтры',
-      initiallyExpanded: state.expandedStates['Цвет и Фильтры'] ?? true,
+      title: l.sectionFilters,
+      initiallyExpanded: state.expandedStates['filters'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Цвет и Фильтры'] = v;
+        state.expandedStates['filters'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: state.isFiltersEnabled,
       onToggle: (v) { state.isFiltersEnabled = v; state.markChangedNow(); },
       onReset: state.resetFilters,
       children: [
-        _slider('Яркость', state.brightness, 0.0, 2.0, AppDefaults.brightness,
+        _slider(l.brightness, state.brightness, 0.0, 2.0, AppDefaults.brightness,
             (v) { state.brightness = v; state.markChanged(); }, decimals: 2),
-        _slider('Контраст', state.contrast, 0.0, 2.0, AppDefaults.contrast,
+        _slider(l.contrast, state.contrast, 0.0, 2.0, AppDefaults.contrast,
             (v) { state.contrast = v; state.markChanged(); }, decimals: 2),
-        _slider('Размытие', state.blur, 0.0, 5.0, AppDefaults.blur,
+        _slider(l.blur, state.blur, 0.0, 5.0, AppDefaults.blur,
             (v) { state.blur = v; state.markChanged(); }, decimals: 1),
-        _slider('Контуры (Sobel)', state.sobel, 0.0, 1.0, AppDefaults.sobel,
+        _slider(l.sobel, state.sobel, 0.0, 1.0, AppDefaults.sobel,
             (v) { state.sobel = v; state.markChanged(); }, decimals: 2),
         SwitchListTile(
-          title: const Text('Усилить края (Sharpen)'),
+          title: Text(l.edgeEnhance),
           value: state.edgeEnhance,
           onChanged: (v) { state.edgeEnhance = v; state.markChangedNow(); },
         ),
         SwitchListTile(
-          title: const Text('Инверсия цветов'),
+          title: Text(l.invertColors),
           value: state.invert,
           onChanged: (v) { state.invert = v; state.markChangedNow(); },
         ),
         SwitchListTile(
-          title: const Text('Белый фон (для PNG)'),
+          title: Text(l.whiteBackground),
           value: state.isWhiteBackground,
           onChanged: (v) { state.isWhiteBackground = v; state.markChangedNow(); },
         ),
@@ -271,12 +279,13 @@ class FiltersPanel extends StatelessWidget {
 
   // ================= BRUSH =================
   Widget _brushSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     final brush = state.brush;
     return ExpandableSection(
-      title: 'Кисть (Редактор)',
-      initiallyExpanded: state.expandedStates['Кисть (Редактор)'] ?? true,
+      title: l.sectionBrush,
+      initiallyExpanded: state.expandedStates['brush'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Кисть (Редактор)'] = v;
+        state.expandedStates['brush'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: brush.isEnabled,
@@ -288,12 +297,13 @@ class FiltersPanel extends StatelessWidget {
       onReset: state.resetBrush,
       children: [
         LockControl(
+          label: l.brushLock,
           isLocked: brush.isLocked,
           onToggle: (v) { brush.isLocked = v; state.notifyChanged(); },
         ),
         // Size/color/eraser affect only the overlay cursor, not the mask:
         // no preview recomputation here, exactly as before.
-        _slider('Размер кисти', brush.size, AppDefaults.brushMinSize,
+        _slider(l.brushSize, brush.size, AppDefaults.brushMinSize,
             AppDefaults.brushMaxSize, AppDefaults.brushSize,
             (v) { brush.size = v; state.notifyChanged(); }, decimals: 0),
         const SizedBox(height: 8),
@@ -301,9 +311,9 @@ class FiltersPanel extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Черный')),
-                ButtonSegment(value: false, label: Text('Белый')),
+              segments: [
+                ButtonSegment(value: true, label: Text(l.colorBlack)),
+                ButtonSegment(value: false, label: Text(l.colorWhite)),
               ],
               selected: {brush.colorIsBlack},
               onSelectionChanged: (sel) {
@@ -323,7 +333,7 @@ class FiltersPanel extends StatelessWidget {
                 state.notifyChanged();
               },
               icon: const Icon(Icons.cleaning_services, size: 16),
-              label: const Text('Ластик'),
+              label: Text(l.eraser),
               style: ElevatedButton.styleFrom(
                 backgroundColor: brush.isEraser ? context.tokens.warnContainer : null,
               ),
@@ -334,7 +344,7 @@ class FiltersPanel extends StatelessWidget {
                 state.markChangedNow();
               },
               icon: const Icon(Icons.delete_sweep, size: 16),
-              label: const Text('Очистить'),
+              label: Text(l.clear),
             ),
           ],
         ),
@@ -342,7 +352,7 @@ class FiltersPanel extends StatelessWidget {
           Padding(
             padding: EdgeInsets.only(top: 8.0),
             child: Text(
-              "ПК: ЛКМ - Белый, ПКМ - Черный, 'E' - Ластик",
+              l.brushHint,
               style: TextStyle(fontSize: 11, color: context.tokens.hint),
               textAlign: TextAlign.center,
             ),
@@ -352,23 +362,24 @@ class FiltersPanel extends StatelessWidget {
   }
 
   // ================= BINARIZE =================
-  Widget _binarizeSection(AppState state) {
+  Widget _binarizeSection(BuildContext context, AppState state) {
+    final l = AppLocalizations.of(context);
     return ExpandableSection(
-      title: 'Бинаризация (Печать)',
-      initiallyExpanded: state.expandedStates['Бинаризация (Печать)'] ?? true,
+      title: l.sectionBinarize,
+      initiallyExpanded: state.expandedStates['binarize'] ?? true,
       onExpandChanged: (v) {
-        state.expandedStates['Бинаризация (Печать)'] = v;
+        state.expandedStates['binarize'] = v;
         state.saveSettingsDeferred();
       },
       isEnabled: state.isBinarizeEnabled,
       onToggle: (v) { state.isBinarizeEnabled = v; state.markChangedNow(); },
       onReset: state.resetBinarize,
       children: [
-        _slider('Порог', state.threshold.toDouble(), 0, 255,
+        _slider(l.threshold, state.threshold.toDouble(), 0, 255,
             AppDefaults.threshold.toDouble(),
             (v) { state.threshold = v.toInt(); state.markChanged(); }, decimals: 0),
         SwitchListTile(
-          title: const Text('Дизеринг (Floyd-Steinberg)'),
+          title: Text(l.dithering),
           value: state.useDithering,
           onChanged: (v) { state.useDithering = v; state.markChangedNow(); },
         ),

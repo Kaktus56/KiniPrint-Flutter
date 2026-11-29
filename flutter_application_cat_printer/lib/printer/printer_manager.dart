@@ -49,6 +49,9 @@ class PrinterManager extends ChangeNotifier {
   bool _autoConnectEnabled = true;
   bool get autoConnectEnabled => _autoConnectEnabled;
 
+  /// Bytes per raster row for the active protocol.
+  int get widthBytes => _protocol.widthBytes;
+
   StreamSubscription<BluetoothAdapterState>? _adapterSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
@@ -369,10 +372,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       // Запрос на печать (Print Request, 0xA9)
       // Передаем высоту (в строках) и ширину (в байтах)
-      final int totalRows = data.length ~/ _protocol.widthBytes;
+      final int totalRows = data.length ~/ widthBytes;
       debugPrint('Отправка Print Request (0xA9) для $totalRows строк...');
       await _char01!.write(
-        _protocol.printRequest(totalRows, _protocol.widthBytes),
+        _protocol.printRequest(totalRows, widthBytes),
         withoutResponse: true,
       );
 
@@ -440,23 +443,6 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       if (_isPrinterPrinting) {
         debugPrint('Print completion not confirmed within ${safetySeconds}s.');
       }
-
-      /*
-      int estimatedSeconds = (totalRows / 100).round();
-      if (estimatedSeconds < 2) estimatedSeconds = 2; // Минимум 2 секунды
-      
-      int elapsed = 0;      
-      while (_isPrinterPrinting && elapsed < estimatedSeconds) {
-        await Future.delayed(const Duration(seconds: 1));
-        elapsed++;
-        // Плавно заполняем прогресс до 99%
-        _printProgress = elapsed / estimatedSeconds;
-        if (_printProgress > 0.99) _printProgress = 0.99; 
-        notifyListeners();
-
-        // Если принтер прислал 0xAA раньше, цикл прервется
-      }
-      */
     
     } catch (e) {
       debugPrint('Ошибка во время печати: $e');
@@ -481,13 +467,13 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       await Future.delayed(const Duration(milliseconds: 50));
       // Запрос на печать нужного кол-ва строк
       await _char01!.write(
-        _protocol.printRequest(lines, _protocol.widthBytes),
+        _protocol.printRequest(lines, widthBytes),
         withoutResponse: true,
       );
       await Future.delayed(const Duration(milliseconds: 100));
 
       // Отправляем пустые данные (0x00 = белый цвет)
-      List<int> blankData = List.filled(lines * _protocol.widthBytes, 0x00);
+      List<int> blankData = List.filled(lines * widthBytes, 0x00);
       for (int i = 0; i < blankData.length; i += _protocol.chunkSize) {
         int end = (i + _protocol.chunkSize < blankData.length) ? i + _protocol.chunkSize : blankData.length;
         await _char03!.write(blankData.sublist(i, end), withoutResponse: true);
