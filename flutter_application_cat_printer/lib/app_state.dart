@@ -18,6 +18,10 @@ class AppState extends ChangeNotifier {
   final ImagePicker _picker = ImagePicker();
   final TextEditingController textController = TextEditingController();
 
+  /// Raster width in pixels, supplied by the active printer protocol.
+  final int printWidthPx;
+  AppState({required this.printWidthPx});
+
   /// Seeded once by the UI, so this class needs no localization import.
   void seedSampleText(String text) {
     if (textController.text.isNotEmpty) return;
@@ -296,7 +300,7 @@ class AppState extends ChangeNotifier {
           sourceImage = _cachedTextImage;
         } else {
           sourceImage = await TextProcessor.generateFromText(
-              textController.text, fontSize, textAlign);
+              textController.text, fontSize, textAlign, widthPx: printWidthPx);
           _lastText = textController.text;
           _lastFontSize = fontSize;
           _lastAlign = textAlign;
@@ -335,6 +339,7 @@ class AppState extends ChangeNotifier {
         brush.isEnabled ? brush.getMaskBytes() : null,
         brush.isEnabled ? brush.mask?.width ?? 0 : 0,
         brush.isEnabled ? brush.mask?.height ?? 0 : 0,
+        widthPx: printWidthPx,
       );
       // A newer request arrived: drop this result and free its image.
       if (requestId != _previewRequestId) {
@@ -377,6 +382,7 @@ class AppState extends ChangeNotifier {
               isCropEnabled, cropLeft, cropRight, cropTop, cropBottom,
               isPatternEnabled, patternCols, patternRows, patternSpacing,
               flipH, flipV,
+              widthPx: printWidthPx,
             ))
         .toList();
     Offset? lastValidPoint;

@@ -34,6 +34,9 @@ class Mxw01Protocol implements PrinterProtocol {
   @override
   int get widthBytes => 48;
 
+  @override
+  int get widthPx => 384;
+
   /// Frame variant used for A9 / AD: CRC and footer are sent as ZERO bytes,
   /// not as a real CRC8 + 0xFF. This is what the working implementation does
   /// and the printer accepts it. Do not substitute a real CRC without

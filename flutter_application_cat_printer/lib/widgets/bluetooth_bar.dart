@@ -28,7 +28,9 @@ class BluetoothBar extends StatelessWidget {
       if (printer.isConnected) {
         bgColor = printer.batteryLevel < 20 ? t.warnContainer : t.okContainer;
         icon = Icons.print;
-        status = l.connectedTo(printer.deviceName);
+        status = l.connectedTo(
+          printer.deviceName.isEmpty ? l.unknownDevice : printer.deviceName,
+        );
         showBattery = true;
       } else {
         bgColor = t.infoContainer;

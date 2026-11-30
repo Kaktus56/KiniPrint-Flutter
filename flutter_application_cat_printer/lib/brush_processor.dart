@@ -97,7 +97,7 @@ class BrushProcessor {
     }
   }
 
-  // --- МАТЕМАТИКА КООРДИНАТ (Screen -> Image) ---
+  // --- COORDINATE MATH (Screen -> Image) ---
   Offset? screenToImageCoords(
       Offset localPos,
       Size widgetSize,
@@ -108,11 +108,12 @@ class BrushProcessor {
       double offsetX, double offsetY,
       bool isCropEnabled, double cropLeft, double cropRight, double cropTop, double cropBottom,
       bool isPatternEnabled, int patternCols, int patternRows, double patternSpacing,
-      bool flipH, bool flipV) {
+      bool flipH, bool flipV, 
+      {required int widthPx}) {
     
     if (previewSize.width == 0) return null;
 
-    // Координаты в пикселях превью (BoxFit.contain)
+    // Preview pixels (BoxFit.contain)
     double imageWidth = previewSize.width;
     double imageHeight = previewSize.height;
     double scaleFit = math.min(widgetSize.width / imageWidth, widgetSize.height / imageHeight);
@@ -122,16 +123,16 @@ class BrushProcessor {
     double px = (localPos.dx - dxFit) / scaleFit;
     double py = (localPos.dy - dyFit) / scaleFit;
 
-    // Проверка, что мы кликнули именно по холсту
+    // Check the tap landed on the canvas
     if (px < 0 || px >= imageWidth || py < 0 || py >= imageHeight) return null;
 
-    // Отменяем Offset
+    // Undo offset
     double offX = isTransformEnabled ? offsetX : 0.0;
     double offY = isTransformEnabled ? offsetY : 0.0;
     px -= offX;
     py -= offY;
 
-    // Вычисляем размеры сетки и ячейки для Base Scale
+    // Grid and cell size for base scale
     double cL = isCropEnabled ? cropLeft * origWidth : 0.0;
     double cR = isCropEnabled ? cropRight * origWidth : 0.0;
     double cT = isCropEnabled ? cropTop * origHeight : 0.0;
@@ -149,16 +150,16 @@ class BrushProcessor {
     double gridW = cellW * cols + spacing * (cols - 1);
     double gridH = cellH * rows + spacing * (rows - 1);
 
-    double baseScale = 384.0 / gridW;
+    double baseScale = widthPx / gridW;
     if (baseScale > 1.0) baseScale = 1.0;
 
     double scl = isTransformEnabled ? scale : 1.0;
 
-    // Размеры картинки ДО поворота
+    // Image size BEFORE rotation
     double resizedW = gridW * baseScale * scl;
     double resizedH = gridH * baseScale * scl;
 
-    // Отменяем Поворот (вокруг центра холста)
+    // Undo rotation (around canvas centre)
     double cx = imageWidth / 2;
     double cy = imageHeight / 2;
     
@@ -168,15 +169,15 @@ class BrushProcessor {
     double rx = (px - cx) * math.cos(rad) + (py - cy) * math.sin(rad) + cx;
     double ry = -(px - cx) * math.sin(rad) + (py - cy) * math.cos(rad) + cy;
 
-    // Переводим в координаты ДО поворота
+    // Convert to pre-rotation coordinates
     double resizedX = rx - cx + resizedW / 2;
     double resizedY = ry - cy + resizedH / 2;
 
-    // Отменяем Масштаб
+    // Undo scale
     double unscaledX = resizedX / (baseScale * scl);
     double unscaledY = resizedY / (baseScale * scl);
 
-    // Отменяем Паттерн
+    // Undo pattern
     double cellSpacingW = cellW + spacing;
     double cellSpacingH = cellH + spacing;
     
@@ -187,11 +188,11 @@ class BrushProcessor {
 
     if (localX > cellW || localY > cellH) return null;
 
-    // Отменяем Отражение (Mirror)
+    // Undo mirroring
     double flipX = (isTransformEnabled && flipH) ? cellW - localX : localX;
     double flipY = (isTransformEnabled && flipV) ? cellH - localY : localY;
 
-    // Отменяем Кроп
+    // Undo crop
     double finalX = flipX + cL;
     double finalY = flipY + cT;
 

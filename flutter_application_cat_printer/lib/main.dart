@@ -23,8 +23,8 @@ Future<void> main() async {
   final settings = AppSettings();
   await settings.load();
 
-  final state = AppState();
   final printer = PrinterManager(settings);
+  final state = AppState(printWidthPx: printer.widthPx);
 
   runApp(
     AppSettingsScope(
@@ -70,9 +70,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
-// ==========================================
-// ПОЛЬЗОВАТЕЛЬСКИЙ ИНТЕРФЕЙС
-// ==========================================
+// --- UI ---
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
   @override
@@ -104,7 +102,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _requestPermissions();
 
-    // Загружаем настройки, потом восстанавливаем изображение
+    // Load settings, then recover a lost image
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initAsync();
     });
@@ -129,37 +127,34 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Когда приложение возвращается на экран, принудительно обновляем UI
+    // Force a refresh when the app returns to the foreground
     if (state == AppLifecycleState.resumed) {
       debugPrint("App resumed, refreshing UI...");
 
       if (mounted && _state.cachedOriginal != null && _state.currentMode == 0) {
-        _updatePreview(); // Принудительный пересчет и перерисовка
+        _updatePreview();
       }
     } else if (state == AppLifecycleState.paused) {
-      // Пользователь уходит в другое приложение (например, в галерею)
+      // User left for another app (e.g. the gallery)
       _saveSettings();
     }
   }
 
   Future<void> _requestPermissions() async {
-    // Запрашиваем разрешения для Bluetooth и геолокации
+    // Request Bluetooth and location permissions
     Map<Permission, PermissionStatus> statuses = await [
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
       Permission.location,
-      //Permission.storage, // Может понадобиться для image_picker на Android 11
     ].request();
 
-    // Можно вывести результат в консоль для отладки
     statuses.forEach((permission, status) {
       debugPrint('$permission: $status');
     });
 
-    // Если разрешения не даны, можно показать пользователю сообщение
     if (statuses[Permission.location]?.isDenied ?? true) {
-      // Пользователь отказал в доступе к геолокации
-      // Это критично для сканирования Bluetooth
+      // Location denied
+      // Required for BLE scanning on Android 11 and below
     }
   }
 
@@ -173,7 +168,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
     if (_state.packedData == null || !_printer.isConnected) return;
     
-    // Окно подтверждения
     bool? confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -198,7 +192,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
     if (confirm != true) return;
 
-    // Используем уже готовые данные, которые были получены при обработке предпросмотра
+    // Reuse the bytes produced by the preview pipeline
     await _printer.printImageData(_state.packedData!);
     
     if (mounted) {
@@ -230,7 +224,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                 final isWideScreen = constraints.maxWidth > 700 || (constraints.maxWidth > constraints.maxHeight && constraints.maxWidth > 500);
                 
                 if (isWideScreen) {
-                  // Вид для ПК: Слева картинка, справа настройки
+                  // Desktop layout: preview and filters side by side
                   return Row(
                     children: [
                       Expanded(
@@ -255,7 +249,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                                 child: FiltersPanel(),
                               ),
                             ),
-                            // Блок кнопки печати и прогресс-бара (изменен)
                             Padding(
                               padding: const EdgeInsets.all(16.0),
                               child: PrintButton(onPrint: _startPrint),
@@ -266,12 +259,11 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                     ],
                   );
                 } else {
-                  // Вид для телефона: предпросмотр закреплён сверху, остальное прокручивается
+                  // Phone layout: pinned preview, scrollable controls
                   final previewHeight = math.min(300.0, constraints.maxHeight * 0.45);
-                  
                   return Column(
                     children: [
-                      // 1. ЗАКРЕПЛЁННЫЙ ПРЕДПРОСМОТР
+                      // 1. Pinned preview
                       SizedBox(
                         height: previewHeight,
                         child: Container(
@@ -282,14 +274,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
                       const Divider(height: 1, thickness: 1),
 
-                      // 2. ПРОКРУЧИВАЕМЫЕ НАСТРОЙКИ + КНОПКА
+                      // 2. Scrollable controls and print button
                       Expanded(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(8),
                           child: Column(
                             children: [
                               const FiltersPanel(), 
-                              // Блок кнопки печати и прогресс-бара для телефона (аналогичен)
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),
                                 child: PrintButton(onPrint: _startPrint),

@@ -37,7 +37,7 @@ class PrinterManager extends ChangeNotifier {
   bool get isConnected => _isConnected;
   bool get isScanning => _isScanning;
   List<ScanResult> get scanResults => _scanResults;
-  String get deviceName => _device?.advName ?? _device?.remoteId.str ?? "Неизвестно";
+  String get deviceName => _device?.advName ?? _device?.remoteId.str ?? '';
   bool get isPrinterPrinting => _isPrinterPrinting;
 
   bool _isAutoConnecting = false;
@@ -50,6 +50,7 @@ class PrinterManager extends ChangeNotifier {
 
   /// Bytes per raster row for the active protocol.
   int get widthBytes => _protocol.widthBytes;
+  int get widthPx => _protocol.widthPx;
 
   StreamSubscription<BluetoothAdapterState>? _adapterSub;
   StreamSubscription<List<ScanResult>>? _scanSub;
@@ -143,7 +144,7 @@ class PrinterManager extends ChangeNotifier {
 
   Future<bool> connect(BluetoothDevice device) async {
     if (_isConnecting) {
-      debugPrint('connect: уже идёт подключение — вызов проигнорирован.');
+      debugPrint('connect: already connecting, call ignored.');
       return false;
     }
     _isConnecting = true;
@@ -168,7 +169,7 @@ class PrinterManager extends ChangeNotifier {
         }
       }
 
-      if (_char01 == null || _char03 == null) throw Exception('Сервисы не найдены');
+      if (_char01 == null || _char03 == null) throw Exception('Required services not found');
 
       if (char02 != null) {
         await char02.setNotifyValue(true);
@@ -186,11 +187,11 @@ class PrinterManager extends ChangeNotifier {
       _device = device;
       _isConnected = true;
 
-      // Слушаем состояние подключения
+      // Watch connection state
       await _connSub?.cancel();
       _connSub = device.connectionState.listen((BluetoothConnectionState state) {
         if (state == BluetoothConnectionState.disconnected) {
-          debugPrint('Принтер отключен.');
+          debugPrint('Printer disconnected.');
           _isConnected = false;
           _batteryLevel = -1;
           _device = null;
@@ -211,10 +212,10 @@ class PrinterManager extends ChangeNotifier {
       await prefs.setString('last_printer_name', device.advName);
 
       notifyListeners();
-      debugPrint('Подключено: ${device.remoteId.str} за ${sw.elapsedMilliseconds} мс');
+      debugPrint('Connected: ${device.remoteId.str} in ${sw.elapsedMilliseconds} ms');
       return true;
     } catch (e) {
-      debugPrint('Ошибка подключения (${sw.elapsedMilliseconds} мс): $e');
+      debugPrint('Connect error (${sw.elapsedMilliseconds} ms): $e');
       try { await device.disconnect(); } catch (_) {}
       _isConnected = false;
       _char01 = null;
@@ -231,7 +232,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
   if (!manual && !_autoConnectEnabled) return false;
   if (_isConnected) return false;
   if (_isAutoConnecting || _isScanning) {
-    debugPrint('Подключение/скан уже идёт — повторный вызов проигнорирован.');
+    debugPrint('Connect/scan already running, call ignored.');
     return false;
   }
   if (_btState != BluetoothAdapterState.on) return false;
@@ -255,21 +256,21 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
     for (int i = 1; i <= attempts; i++) {
       if (_autoConnectCancelled) {
-        debugPrint('Автоподключение прервано ручным сканом.');
+        debugPrint('Auto-connect preempted by manual scan.');
         return false;
       }
-      debugPrint('Поиск принтера $lastId: попытка $i/$attempts ($windowSecondsс)...');
+      debugPrint('Searching $lastId: attempt $i/$attempts (${windowSeconds}s)...');
       final target = await _scanForPrinter(lastId, windowSeconds);
       if (target != null) {
-        debugPrint('Принтер найден, подключаемся...');
+        debugPrint('Printer found, connecting...');
         if (await connect(target)) return true;
-        debugPrint('Подключение не удалось, пробуем снова.');
+        debugPrint('Connect failed, retrying.');
       }
       if (i < attempts) {
         await Future.delayed(const Duration(seconds: BleDefaults.retryPauseSeconds));
       }
     }
-    debugPrint('Принтер $lastId не найден после $attempts попыток.');
+    debugPrint('Printer $lastId not found after $attempts attempts.');
     return false;
   } finally {
     _isAutoConnecting = false;
@@ -298,7 +299,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     try {
       await FlutterBluePlus.startScan(timeout: Duration(seconds: windowSeconds));
     } catch (e) {
-      debugPrint('Ошибка сканирования: $e');
+      debugPrint('Scan error: $e');
     }
     await _scanSub?.cancel();
     _scanSub = null;
@@ -335,12 +336,12 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
   bool _isCancelled = false;
   void cancelPrint() {
     _isCancelled = true;
-    debugPrint('Запрошена отмена печати!');
+    debugPrint('Print cancellation requested.');
   }
 
   Future<void> printImageData(List<int> data) async {
     if (!_isConnected || _char01 == null || _char03 == null) {
-      debugPrint('Печать отменена: принтер не подключен');
+      debugPrint('Print aborted: printer not connected');
       return;
     }
 
@@ -352,7 +353,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     notifyListeners();
 
     try {
-      debugPrint('Инициализация...');
+      debugPrint('Initializing...');
       await _char01!.write(_protocol.versionRequest(), withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
       await _char01!.write(_protocol.intensityCommand(_settings.heatIntensity), withoutResponse: true);
@@ -362,7 +363,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       // (Print Request, 0xA9)
       final int totalRows = data.length ~/ widthBytes;
-      debugPrint('Отправка Print Request (0xA9) для $totalRows строк...');
+      debugPrint('Sending print request (0xA9) for $totalRows rows...');
       await _char01!.write(
         _protocol.printRequest(totalRows, widthBytes),
         withoutResponse: true,
@@ -372,10 +373,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       await Future.delayed(const Duration(milliseconds: 100));
 
       // Send data chunks 480 bytes (10 lines)
-      debugPrint('Отправка данных изображения (${data.length} байт)...');
+      debugPrint('Sending raster (${data.length} bytes)...');
       for (int i = 0; i < data.length; i += _protocol.chunkSize) {
         if (_isCancelled) {
-          debugPrint('Печать прервана!');
+          debugPrint('Transfer aborted.');
           break; 
         }
 
@@ -387,10 +388,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
         await Future.delayed(_protocol.interChunkDelay);
       }
-      debugPrint('Данные отправлены. Ожидание завершения печати...');
+      debugPrint('Raster sent. Waiting for completion...');
       
       if (_isCancelled) {
-        debugPrint('Отправка отменена пользователем.');
+        debugPrint('Transfer cancelled by user.');
         _isBusy = false;
         _isTransmitting = false;
         _printProgress = 0.0;
@@ -398,14 +399,14 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
         return;
       }
 
-      //  Отправляем команду завершения приёма данных (Начало физической печати)
-      debugPrint('Завершение приёма данны (0xAD)...');
+      // Flush: tells the printer to start physical printing
+      debugPrint('Flushing (0xAD)...');
       await _char01!.write(_protocol.flushCommand(), withoutResponse: true);
       
       _isTransmitting = false;
       _isPrinterPrinting = true;
       _printProgress = 0.0;
-      debugPrint('Данные отправлены. Принтер печатает...');
+      debugPrint('Raster sent. Printer is printing...');
       notifyListeners();
       
       // Physical printing. The estimate only drives the bar fill rate; the
@@ -428,9 +429,9 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       }
     
     } catch (e) {
-      debugPrint('Ошибка во время печати: $e');
+      debugPrint('Print error: $e');
     } finally {
-      debugPrint('Печать завершена.');
+      debugPrint('Print job finished.');
       _isBusy = false;
       _isPrinterPrinting = false;
       _isTransmitting = false;
@@ -464,7 +465,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       await _char01!.write(_protocol.flushCommand(), withoutResponse: true);
     } catch (e) {
-      debugPrint('Ошибка прокрутки: $e');
+      debugPrint('Feed error: $e');
     }
   }
 

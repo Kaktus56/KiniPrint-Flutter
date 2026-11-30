@@ -9,7 +9,7 @@ class SettingsManager {
   static Future<Map<String, dynamic>> load() async {
     final prefs = await SharedPreferences.getInstance();
 
-    // Загружаем состояния раскрытия (как Map)
+    // Section expansion state, stored as a map
     Map<String, bool> expandedStates = {};
     final expandedJson = prefs.getString('${_prefix}expandedStates');
     if (expandedJson != null) {
@@ -17,7 +17,7 @@ class SettingsManager {
         final Map<String, dynamic> decoded = jsonDecode(expandedJson);
         expandedStates = decoded.map((key, value) => MapEntry(key, value as bool));
       } catch (e) {
-        debugPrint('Ошибка загрузки состояний секций: $e');
+        debugPrint('Failed to load section state: $e');
       }
     }
 
@@ -68,13 +68,12 @@ class SettingsManager {
       else if (v is double) await prefs.setDouble(k, v);
       else if (v is String) await prefs.setString(k, v);
       else if (v is Map<String, bool>) {
-        // Сохраняем как JSON
+        // Persisted as JSON
         await prefs.setString(k, jsonEncode(v));
       }
     }
   }
 
-  // Пригодится позже для кнопки «Сброс всего»
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
     final keys = prefs.getKeys().where((k) => k.startsWith(_prefix));

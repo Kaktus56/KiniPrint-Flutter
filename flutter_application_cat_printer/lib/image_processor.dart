@@ -10,7 +10,7 @@ class ProcessedResult {
 }
 
 class ImageProcessor {
-  // --- ОБЕРТКА ДЛЯ ИЗОЛЯТА ---
+  // --- ISOLATE WRAPPER ---
   static Future<ProcessedResult> processForPreviewIsolate(
       img.Image original, 
       double brightness, 
@@ -37,7 +37,8 @@ class ImageProcessor {
       double patternSpacing,
       Uint8List? maskBytes,
       int maskW,
-      int maskH 
+      int maskH,
+      {required int widthPx} 
       ) async {
     
     Uint8List originalBytes = original.getBytes(order: img.ChannelOrder.rgba);
@@ -51,7 +52,7 @@ class ImageProcessor {
       'maskH': maskH,
       'brightness': brightness,
       'contrast': contrast,
-      'threshold': useDithering ? 128 : threshold, // Для дизеринга порог всегда 128
+      'threshold': useDithering ? 128 : threshold, // Dithering always uses threshold 128
       'useDithering': useDithering,
       'isWhiteBg': isWhiteBg,
       'rotation': rotation,
@@ -71,12 +72,13 @@ class ImageProcessor {
       'patternCols': patternCols,
       'patternRows': patternRows,
       'patternSpacing': patternSpacing,
+      'widthPx': widthPx,
     };
 
-    // Запускаем в изоляте
+    // Run off the UI thread
     Map<String, dynamic> result = await compute(_runIsolate, params);
 
-    // Конвертируем финальные байты в ui.Image для отрисовки
+    // Convert packed bytes to ui.Image for display
     ui.Image? uiImage;
     if (result['bytes'] != null) {
       final completer = Completer<ui.Image>();
@@ -96,7 +98,7 @@ class ImageProcessor {
     );
   }
 
-  // --- ФУНКЦИЯ В ИЗОЛЯТЕ ---
+  // --- ISOLATE ENTRY POINT ---
   static Map<String, dynamic> _runIsolate(Map<String, dynamic> params) {
     img.Image original = img.Image.fromBytes(
       width: params['origW'], 
@@ -115,7 +117,6 @@ class ImageProcessor {
       );
     }
 
-    // Делаем все фильтры
     img.Image processed = _processSync(
       original,
       params['brightness'], params['contrast'], params['threshold'],
@@ -124,11 +125,12 @@ class ImageProcessor {
       params['offsetX'], params['offsetY'],
       params['cropLeft'], params['cropRight'], params['cropTop'], params['cropBottom'],
       params['flipH'], params['flipV'],
-      params['patternCols'], params['patternRows'], params['patternSpacing'],
-      brushMask
+      params['patternCols'], params['patternRows'], params['patternSpacing'], 
+      brushMask,
+      params['widthPx']
     );
 
-    // Упаковываем байты для принтера прямо здесь (в фоне)
+    // Pack printer bytes here, off the UI thread
     int bytesPerRow = (processed.width + 7) ~/ 8;
     Uint8List packedBytes = Uint8List(bytesPerRow * processed.height);
     int index = 0;
@@ -138,7 +140,7 @@ class ImageProcessor {
         for (int bit = 0; bit < 8; bit++) {
           if (x + bit < processed.width) {
             final pixel = processed.getPixel(x + bit, y);
-            // Используем 128, так как картинка уже бинаризована (0 или 255)
+            // 128: the image is already binary (0 or 255)
             if (pixel.r < 128) byte |= (1 << bit);
           }
         }
@@ -154,7 +156,7 @@ class ImageProcessor {
     };
   }
 
-  // --- СИНХРОННАЯ ЛОГИКА (без изменений) ---
+  // --- SYNCHRONOUS PIPELINE ---
   static img.Image _processSync(
       img.Image original, 
       double brightness, 
@@ -179,11 +181,12 @@ class ImageProcessor {
       int patternCols,
       int patternRows,
       double patternSpacing,
-      img.Image? brushMask) {
+      img.Image? brushMask,
+      int widthPx) {
       
     img.Image rgbaOriginal = original.convert(numChannels: 4);
 
-    // --- КРОП ---
+    // --- CROP ---
     int cLeft = (rgbaOriginal.width * cropLeft).round();
     int cRight = (rgbaOriginal.width * cropRight).round();
     int cTop = (rgbaOriginal.height * cropTop).round();
@@ -199,11 +202,11 @@ class ImageProcessor {
       rgbaOriginal = img.copyCrop(rgbaOriginal, x: cLeft, y: cTop, width: cropW, height: cropH);
     }
 
-    // --- ОТРАЖЕНИЕ ---
+    // --- MIRROR ---
     if (flipH) rgbaOriginal = img.flipHorizontal(rgbaOriginal);
     if (flipV) rgbaOriginal = img.flipVertical(rgbaOriginal);
 
-    // --- ПАТТЕРН ---
+    // --- PATTERN ---
     if (patternCols > 1 || patternRows > 1 || patternSpacing > 0.0) {
       int safeCols = patternCols > 0 ? patternCols : 1;
       int safeRows = patternRows > 0 ? patternRows : 1;
@@ -225,21 +228,21 @@ class ImageProcessor {
       rgbaOriginal = gridCanvas; 
     }
 
-    // --- МАСШТАБ ---
-    double baseScale = 384.0 / rgbaOriginal.width;
+    // --- SCALE ---
+    double baseScale = widthPx / rgbaOriginal.width;
     if (baseScale > 1.0) baseScale = 1.0; 
 
     int targetWidth = (rgbaOriginal.width * baseScale * scale).round();
     int targetHeight = (rgbaOriginal.height * baseScale * scale).round();
     img.Image resized = img.copyResize(rgbaOriginal, width: targetWidth, height: targetHeight);
 
-    // --- ПОВОРОТ ---
+    // --- ROTATION ---
     img.Image rotated = resized;
     if (rotation != 0) {
       rotated = img.copyRotate(resized, angle: rotation);
     }
 
-    // --- ФИЛЬТРЫ ---
+    // --- FILTERS ---
     img.Image processed = rotated;
     processed = img.adjustColor(processed, brightness: brightness, contrast: contrast);
 
@@ -267,24 +270,18 @@ class ImageProcessor {
       processed = _applyEdgeEnhance(processed);
     }
 
-    // --- ХОЛСТ ---
+    // --- CANVAS ---
     final int bgColor = isWhiteBg ? 255 : 0;
     int canvasHeight = processed.height; 
-    img.Image canvas = img.Image(width: 384, height: canvasHeight);
+    img.Image canvas = img.Image(width: widthPx, height: canvasHeight);
     img.fill(canvas, color: img.ColorRgb8(bgColor, bgColor, bgColor));
 
-    int dx = ((384 - processed.width) ~/ 2) + offsetX.round();
+    int dx = ((widthPx - processed.width) ~/ 2) + offsetX.round();
     int dy = offsetY.round();
 
-    if (processed.width > 384) {
-      int cropX = (processed.width - 384) ~/ 2;
-      processed = img.copyCrop(processed, x: cropX, y: 0, width: 384, height: processed.height);
-      dx = 0 + offsetX.round();
-    }
+    _blitClipped(canvas, processed, dx, dy);
 
-    img.compositeImage(canvas, processed, dstX: dx, dstY: dy);
-    
-    // --- Ч/Б ---
+    // --- B&W ---
     img.Image finalProcessed = img.grayscale(canvas);
     
     if (useDithering) {
@@ -305,7 +302,7 @@ class ImageProcessor {
       finalProcessed = img.invert(finalProcessed);
     }
 
-    // --- МАСКА КИСТИ ---
+    // --- BRUSH MASK ---
     if (brushMask != null) {
       img.Image transformedMask = brushMask.clone();
 
@@ -345,15 +342,10 @@ class ImageProcessor {
         transformedMask = img.copyRotate(transformedMask, angle: rotation);
       }
 
-      img.Image maskCanvas = img.Image(width: 384, height: canvasHeight, numChannels: 4);
+      img.Image maskCanvas = img.Image(width: widthPx, height: canvasHeight, numChannels: 4);
       img.fill(maskCanvas, color: img.ColorRgba8(0, 0, 0, 0));
       
-      img.Image croppedMask = transformedMask;
-      if (transformedMask.width > 384) {
-        int maskCropX = (transformedMask.width - 384) ~/ 2;
-        croppedMask = img.copyCrop(transformedMask, x: maskCropX, y: 0, width: 384, height: transformedMask.height);
-      }
-      img.compositeImage(maskCanvas, croppedMask, dstX: dx, dstY: dy);
+      _blitClipped(maskCanvas, transformedMask, dx, dy);
 
       img.compositeImage(finalProcessed, maskCanvas);
     }
@@ -361,7 +353,7 @@ class ImageProcessor {
     return finalProcessed;
   }
 
-  // --- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ---
+  // --- HELPERS ---
   static img.Image _applyEdgeEnhance(img.Image image) {
     img.Image result = image.clone();
     int w = image.width;
@@ -431,8 +423,8 @@ class ImageProcessor {
   static Future<img.Image?> decodeAndResize(Uint8List bytes, {int maxSize = 1024}) async {
     ui.Codec? codec;
     try {
-      // Нативный декодер: быстро, поддерживает GIF/PNG/JPEG/WebP/BMP
-      // allowUpscaling: false — не увеличиваем маленькие картинки
+      // Native decoder: fast, handles GIF/PNG/JPEG/WebP/BMP
+      // allowUpscaling: false — never enlarge small images
       codec = await ui.instantiateImageCodec(
         bytes,
         targetWidth: maxSize,
@@ -456,7 +448,7 @@ class ImageProcessor {
         numChannels: 4,
       );
 
-      // Проверка на портретные картинки: если height всё ещё больше maxSize, ужимаем
+      // Portrait check: shrink again if height still exceeds maxSize
       if (h > maxSize) {
         return img.copyResize(decoded, height: maxSize);
       }
@@ -464,9 +456,9 @@ class ImageProcessor {
       return decoded;
 
     } catch (e) {
-      debugPrint('Нативный декодер не справился: $e. Пробуем Dart...');
+      debugPrint('Native decoder failed: $e. Falling back to Dart...');
 
-      // Fallback для экзотических форматов (TIFF, TGA и др.)
+      // Fallback for exotic formats (TIFF, TGA, ...)
       try {
         final decoded = img.decodeImage(bytes);
         if (decoded == null) return null;
@@ -482,8 +474,29 @@ class ImageProcessor {
         return null;
       }
     } finally {
-      // Гарантированное освобождение ресурсов даже при ошибке
+      // Release resources even on failure
       codec?.dispose();
     }
+  }
+
+  /// Composite [src] onto [dst] at ([dx], [dy]), cropping the overflow AFTER the
+  /// offset is applied: panning then reveals previously hidden parts instead of
+  /// moving an already centre-cropped strip.
+  /// Keeps dstX/dstY non-negative and the source within bounds — compositeImage is
+  /// only dependable in that range, which is why the crop must stay.
+  static void _blitClipped(img.Image dst, img.Image src, int dx, int dy) {
+    final int sx = dx < 0 ? -dx : 0;
+    final int sy = dy < 0 ? -dy : 0;
+    final int ox = dx < 0 ? 0 : dx;
+    final int oy = dy < 0 ? 0 : dy;
+
+    int w = src.width - sx;
+    if (w > dst.width - ox) w = dst.width - ox;
+    int h = src.height - sy;
+    if (h > dst.height - oy) h = dst.height - oy;
+    if (w <= 0 || h <= 0) return;
+
+    final img.Image strip = img.copyCrop(src, x: sx, y: sy, width: w, height: h);
+    img.compositeImage(dst, strip, dstX: ox, dstY: oy);
   }
 }

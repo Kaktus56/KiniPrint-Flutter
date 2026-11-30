@@ -64,7 +64,6 @@ class DeviceListDialog extends StatelessWidget {
                         final name = res.advertisementData.advName.isNotEmpty
                             ? res.advertisementData.advName
                             : l.unknownDevice;
-                        // TODO(step 3): ask the protocol instead of hardcoding 'mxw01'.
                         final isPrinter = printer.isSupportedPrinter(name);
                         return Material(
                           color: Colors.transparent,

@@ -38,8 +38,11 @@ abstract class PrinterProtocol {
   List<int> intensityCommand(int heat);
   List<int> statusRequest();
 
-  /// Width of one raster row in bytes (384 px / 8 for MXW01).
+  /// Width of one raster row in bytes.
   int get widthBytes;
+
+  /// Raster width in pixels. Always bytes × 8; defined once here.
+  int get widthPx => widthBytes * 8;
 
   /// Initiate a print job of [totalRows] rows.
   List<int> printRequest(int totalRows, int widthBytes);

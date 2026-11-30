@@ -25,10 +25,10 @@ class PixelImagePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..filterQuality = FilterQuality.none // Важно! Четкие пиксели без размытия
+      ..filterQuality = FilterQuality.none // Nearest-neighbour: keep pixels crisp
       ..isAntiAlias = false;
 
-    // Вычисляем пропорции для правильного отображения (как BoxFit.contain)
+    // Letterbox math, matches BoxFit.contain
     final imageAspect = image.width / image.height;
     final canvasAspect = size.width / size.height;
 
@@ -52,10 +52,6 @@ class PixelImagePainter extends CustomPainter {
     return oldDelegate.image != image;
   }
 }
-
-// ==========================================
-// РИСУЕМ КИСТЬ КАК КИСТЬ
-// ==========================================
 
 class BrushOverlayPainter extends CustomPainter {
   final List<Offset> stroke;
@@ -121,9 +117,6 @@ class BrushOverlayPainter extends CustomPainter {
   }
 }
 
-// ==========================================
-// УПРАВЛЕНИЕ ОТРАЖЕНИЕМ (FLIP)
-// ==========================================
 class FlipControl extends StatelessWidget {
   final String label;
   final bool flipH;
@@ -181,9 +174,6 @@ class FlipControl extends StatelessWidget {
   }
 }
 
-// ==========================================
-// КНОПКА БЛОКИРОВКИ РИСОВАНИЯ
-// ==========================================
 class LockControl extends StatelessWidget {
   final String label;
   final bool isLocked;
@@ -218,9 +208,6 @@ class LockControl extends StatelessWidget {
   }
 }
 
-// ==========================================
-// ОБНОВЛЕННЫЙ СЛАЙДЕР С КНОПКОЙ СБРОСА
-// ==========================================
 class PreciseSlider extends StatefulWidget {
   final String label;
   final double value;
