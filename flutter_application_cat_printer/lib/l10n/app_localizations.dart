@@ -697,6 +697,18 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Выдвинуть'**
   String get feedAction;
+
+  /// No description provided for @viewOnGitHub.
+  ///
+  /// In ru, this message translates to:
+  /// **'Открыть на GitHub'**
+  String get viewOnGitHub;
+
+  /// No description provided for @linkError.
+  ///
+  /// In ru, this message translates to:
+  /// **'Не удалось открыть ссылку.'**
+  String get linkError;
 }
 
 class _AppLocalizationsDelegate

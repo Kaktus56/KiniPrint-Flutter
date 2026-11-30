@@ -52,7 +52,7 @@ class SettingsManager {
       'isBinarizeEnabled': prefs.getBool('${_prefix}isBinarizeEnabled') ?? true,
       'brushSize': prefs.getDouble('${_prefix}brushSize') ?? AppDefaults.brushSize,
       'brushColorIsBlack': prefs.getBool('${_prefix}brushColorIsBlack') ?? AppDefaults.brushColorIsBlack,
-      'textAlign': prefs.getString('${_prefix}textAlign') ?? AppDefaults.textAlign.name, // TextAlign.left.name
+      'textAlign': prefs.getString('${_prefix}textAlign') ?? AppDefaults.textAlign.name,
       'expandedStates': expandedStates,
     };
   }

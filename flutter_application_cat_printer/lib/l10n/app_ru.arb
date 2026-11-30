@@ -116,5 +116,7 @@
   "feedPaperTitle": "Прокрутить бумагу",
   "feedPaperHint": "Введите высоту прокрутки в миллиметрах (10 - 50 мм).",
   "feedLengthLabel": "Длина (мм)",
-  "feedAction": "Выдвинуть"
+  "feedAction": "Выдвинуть",
+  "viewOnGitHub": "Открыть на GitHub",
+  "linkError": "Не удалось открыть ссылку."
 }

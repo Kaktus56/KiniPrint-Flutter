@@ -339,4 +339,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get feedAction => 'Выдвинуть';
+
+  @override
+  String get viewOnGitHub => 'Открыть на GitHub';
+
+  @override
+  String get linkError => 'Не удалось открыть ссылку.';
 }

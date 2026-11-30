@@ -337,4 +337,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedAction => 'Feed';
+
+  @override
+  String get viewOnGitHub => 'View on GitHub';
+
+  @override
+  String get linkError => 'Could not open the link.';
 }

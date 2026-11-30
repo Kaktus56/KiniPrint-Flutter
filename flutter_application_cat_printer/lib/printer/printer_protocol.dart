@@ -1,6 +1,5 @@
 // Byte-level knowledge lives here. Timing and flow stay in PrinterManager.
 // No Flutter imports: this file is pure Dart.
-
 /// Result of parsing one notify packet. Null field = not present in this packet.
 class PrinterStatus {
   final int? batteryLevel;
@@ -39,7 +38,7 @@ abstract class PrinterProtocol {
   List<int> intensityCommand(int heat);
   List<int> statusRequest();
 
-    /// Width of one raster row in bytes (384 px / 8 for MXW01).
+  /// Width of one raster row in bytes (384 px / 8 for MXW01).
   int get widthBytes;
 
   /// Initiate a print job of [totalRows] rows.

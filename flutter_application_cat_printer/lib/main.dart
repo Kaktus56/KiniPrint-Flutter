@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'dart:math' as math;
+
 import 'l10n/app_localizations.dart';
-// Импортируем наши новые модули
 import 'app_state.dart';
 import 'app_settings.dart';
 import 'app_scope.dart';
@@ -238,7 +238,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                         child: Container(
                           color: context.tokens.previewBackground,
                           padding: const EdgeInsets.all(16),
-                          child: const PreviewArea(), // <-- ВЕРНУЛИ КАРТИНКУ
+                          child: const PreviewArea(),
                         ),
                       ),
                       Container(
@@ -254,7 +254,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                                 padding: EdgeInsets.all(8),
                                 child: FiltersPanel(),
                               ),
-                            ), // <-- ВЕРНУЛИ ФИЛЬТРЫ
+                            ),
                             // Блок кнопки печати и прогресс-бара (изменен)
                             Padding(
                               padding: const EdgeInsets.all(16.0),
@@ -288,7 +288,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                           padding: const EdgeInsets.all(8),
                           child: Column(
                             children: [
-                              const FiltersPanel(),  // ← без вложенного скролла
+                              const FiltersPanel(), 
                               // Блок кнопки печати и прогресс-бара для телефона (аналогичен)
                               Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 16.0),

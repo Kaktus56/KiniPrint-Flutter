@@ -116,5 +116,7 @@
   "feedPaperTitle": "Feed paper",
   "feedPaperHint": "Enter feed length in millimetres (10 - 50 mm).",
   "feedLengthLabel": "Length (mm)",
-  "feedAction": "Feed"
+  "feedAction": "Feed",
+  "viewOnGitHub": "View on GitHub",
+  "linkError": "Could not open the link."
 }

@@ -10,9 +10,9 @@ class TextProcessor {
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: Colors.black, // Текст всегда черный, фон сделаем сами
+          color: Colors.black,
           fontSize: fontSize,
-          fontFamily: 'Roboto', // Стандартный шрифт
+          fontFamily: 'Roboto',
         ),
       ),
       textAlign: align,
@@ -47,7 +47,6 @@ class TextProcessor {
 
     if (byteData == null) return null;
 
-    //return img.decodeImage(byteData!.buffer.asUint8List());
     // Собираем img.Image напрямую из байтов памяти
     return img.Image.fromBytes(
       width: canvasWidth, 

@@ -1,6 +1,8 @@
 import 'dart:ui';
 class AppDefaults {
   static const String appName = 'CatPrinter';
+    static const String repoUrl =
+      'https://github.com/Kaktus56/Cat-Printer-MXW01-Flutter-app';
 
   static const int seedColorValue = 0xFF2196F3; // Colors.blue
   static const int surfaceSeedValue = 0xFF2196F3; // surfaces tint, independent of accent
@@ -8,20 +10,27 @@ class AppDefaults {
   // Настройки фильтров
   static const bool isFiltersEnabled = true;
   static const double brightness = 1.0;
+    static const double brightnessMin = 0.0, brightnessMax = 2.0;
   static const double contrast = 1.0;
-  static const bool isWhiteBackground = true;  // true = белый фон, false = черный
+    static const double contrastMin = 0.0, contrastMax = 2.0;
+  static const bool isWhiteBackground = true;  // true = white background, false = black
   static const bool invert = false;
   static const double blur = 0.0;
+    static const double blurMin = 0.0, blurMax = 5.0;
   static const double sobel = 0.0;
+    static const double sobelMin = 0.0, sobelMax = 1.0;
   static const bool edgeEnhance = false; 
 
   // Трансформ
   static const bool isTransformEnabled = true;
-  static const double rotation = 0.0; // От -180 до 180
-  static const double scale = 1.0; // От 0.1 до 3.0
+  static const double rotation = 0.0;
+    static const double rotationMin = -180.0, rotationMax = 180.0;
+  static const double scale = 1.0;
+    static const double scaleMin = 0.1, scaleMax = 3.0;
   // Позиция
   static const double offsetX = 0.0;
   static const double offsetY = 0.0;
+    static const double offsetMin = -200.0, offsetMax = 200.0;
   // Отражения (false = выключено)
   static const bool flipHorizontal = false;
   static const bool flipVertical = false;
@@ -32,12 +41,15 @@ class AppDefaults {
   static const double cropRight = 0.0;
   static const double cropTop = 0.0;
   static const double cropBottom = 0.0;
+    static const double cropMin = 0.0, cropMax = 0.8;
 
   // Настройки паттерна (сетки)
   static const bool isPatternEnabled = false;
   static const int patternCols = 1;
   static const int patternRows = 1;
+    static const int patternCountMin = 1, patternCountMax = 10;
   static const double patternSpacing = 0.0;
+    static const double spacingMin = 0.0, spacingMax = 100.0;
 
   // Кисть
   static const bool isBrushEnabled = false;
@@ -51,10 +63,12 @@ class AppDefaults {
   // Бинаризация
   static const bool isBinarizeEnabled = true;
   static const int threshold = 128;
+    static const double thresholdMin = 0.0, thresholdMax = 255.0;
   static const bool useDithering = false;
 
   // Настройки текста
   static const double fontSize = 24.0;
+    static const double fontSizeMin = 10.0, fontSizeMax = 80.0;
   static const TextAlign textAlign = TextAlign.left;
 
   static const int heatIntensity = 93;

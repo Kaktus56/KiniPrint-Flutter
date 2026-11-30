@@ -19,7 +19,6 @@ class FiltersPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const FiltersTopBar(),
-        // вызовы в build
         if (state.currentMode == 1) _textCard(context, state),
         _transformSection(context, state),
         _cropSection(context, state),
@@ -89,7 +88,7 @@ class FiltersPanel extends StatelessWidget {
                 ),
               ],
             ),
-            _slider(l.fontSize, state.fontSize, 10.0, 80.0, AppDefaults.fontSize,
+            _slider(l.fontSize, state.fontSize, AppDefaults.fontSizeMin, AppDefaults.fontSizeMax, AppDefaults.fontSize,
                 (v) { state.fontSize = v; state.markChanged(); }, decimals: 0),
           ],
         ),
@@ -111,15 +110,15 @@ class FiltersPanel extends StatelessWidget {
       onToggle: (v) { state.isTransformEnabled = v; state.markChangedNow(); },
       onReset: state.resetTransform,
       children: [
-        _slider(l.rotation, state.rotation, -180, 180, AppDefaults.rotation,
+        _slider(l.rotation, state.rotation, AppDefaults.rotationMin, AppDefaults.rotationMax, AppDefaults.rotation,
             (v) { state.rotation = v; state.markChanged(); }, decimals: 0),
         const Divider(),
-        _slider(l.scale, state.scale, 0.1, 3.0, AppDefaults.scale,
+        _slider(l.scale, state.scale, AppDefaults.scaleMin, AppDefaults.scaleMax, AppDefaults.scale,
             (v) { state.scale = v; state.markChanged(); }, decimals: 2),
         const Divider(),
-        _slider(l.offsetX, state.offsetX, -200, 200, AppDefaults.offsetX,
+        _slider(l.offsetX, state.offsetX, AppDefaults.offsetMin, AppDefaults.offsetMax, AppDefaults.offsetX,
             (v) { state.offsetX = v; state.markChanged(); }, decimals: 0),
-        _slider(l.offsetY, state.offsetY, -200, 200, AppDefaults.offsetY,
+        _slider(l.offsetY, state.offsetY, AppDefaults.offsetMin, AppDefaults.offsetMax, AppDefaults.offsetY,
             (v) { state.offsetY = v; state.markChanged(); }, decimals: 0),
         const Divider(),
         FlipControl(
@@ -148,13 +147,13 @@ class FiltersPanel extends StatelessWidget {
       onToggle: (v) { state.isCropEnabled = v; state.markChangedNow(); },
       onReset: state.resetCrop,
       children: [
-        _slider(l.cropLeft, state.cropLeft, 0.0, 0.8, AppDefaults.cropLeft,
+        _slider(l.cropLeft, state.cropLeft, AppDefaults.cropMin, AppDefaults.cropMax, AppDefaults.cropLeft,
             (v) { state.cropLeft = v; state.markChanged(); }, decimals: 2),
-        _slider(l.cropRight, state.cropRight, 0.0, 0.8, AppDefaults.cropRight,
+        _slider(l.cropRight, state.cropRight, AppDefaults.cropMin, AppDefaults.cropMax, AppDefaults.cropRight,
             (v) { state.cropRight = v; state.markChanged(); }, decimals: 2),
-        _slider(l.cropTop, state.cropTop, 0.0, 0.8, AppDefaults.cropTop,
+        _slider(l.cropTop, state.cropTop, AppDefaults.cropMin, AppDefaults.cropMax, AppDefaults.cropTop,
             (v) { state.cropTop = v; state.markChanged(); }, decimals: 2),
-        _slider(l.cropBottom, state.cropBottom, 0.0, 0.8, AppDefaults.cropBottom,
+        _slider(l.cropBottom, state.cropBottom, AppDefaults.cropMin, AppDefaults.cropMax, AppDefaults.cropBottom,
             (v) { state.cropBottom = v; state.markChanged(); }, decimals: 2),
       ],
     );
@@ -194,7 +193,7 @@ class FiltersPanel extends StatelessWidget {
                 ),
                 onFieldSubmitted: (val) {
                   final newVal = int.tryParse(val);
-                  if (newVal != null && newVal >= 1 && newVal <= 10) {
+                  if (newVal != null && newVal >= AppDefaults.patternCountMin && newVal <= AppDefaults.patternCountMax) {
                     state.patternCols = newVal;
                     state.markChanged();
                   }
@@ -230,7 +229,7 @@ class FiltersPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        _slider(l.patternSpacing, state.patternSpacing, 0.0, 100.0, AppDefaults.patternSpacing,
+        _slider(l.patternSpacing, state.patternSpacing, AppDefaults.spacingMin, AppDefaults.spacingMax, AppDefaults.patternSpacing,
             (v) { state.patternSpacing = v; state.markChanged(); }, decimals: 0),
       ],
     );
@@ -250,13 +249,13 @@ class FiltersPanel extends StatelessWidget {
       onToggle: (v) { state.isFiltersEnabled = v; state.markChangedNow(); },
       onReset: state.resetFilters,
       children: [
-        _slider(l.brightness, state.brightness, 0.0, 2.0, AppDefaults.brightness,
+        _slider(l.brightness, state.brightness, AppDefaults.brightnessMin, AppDefaults.brightnessMax, AppDefaults.brightness,
             (v) { state.brightness = v; state.markChanged(); }, decimals: 2),
-        _slider(l.contrast, state.contrast, 0.0, 2.0, AppDefaults.contrast,
+        _slider(l.contrast, state.contrast, AppDefaults.contrastMin, AppDefaults.contrastMax, AppDefaults.contrast,
             (v) { state.contrast = v; state.markChanged(); }, decimals: 2),
-        _slider(l.blur, state.blur, 0.0, 5.0, AppDefaults.blur,
+        _slider(l.blur, state.blur, AppDefaults.blurMin, AppDefaults.blurMax, AppDefaults.blur,
             (v) { state.blur = v; state.markChanged(); }, decimals: 1),
-        _slider(l.sobel, state.sobel, 0.0, 1.0, AppDefaults.sobel,
+        _slider(l.sobel, state.sobel, AppDefaults.sobelMin, AppDefaults.sobelMax, AppDefaults.sobel,
             (v) { state.sobel = v; state.markChanged(); }, decimals: 2),
         SwitchListTile(
           title: Text(l.edgeEnhance),
@@ -375,7 +374,7 @@ class FiltersPanel extends StatelessWidget {
       onToggle: (v) { state.isBinarizeEnabled = v; state.markChangedNow(); },
       onReset: state.resetBinarize,
       children: [
-        _slider(l.threshold, state.threshold.toDouble(), 0, 255,
+        _slider(l.threshold, state.threshold.toDouble(), AppDefaults.thresholdMin, AppDefaults.thresholdMax,
             AppDefaults.threshold.toDouble(),
             (v) { state.threshold = v.toInt(); state.markChanged(); }, decimals: 0),
         SwitchListTile(

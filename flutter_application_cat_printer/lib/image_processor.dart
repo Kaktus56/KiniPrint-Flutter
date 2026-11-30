@@ -41,15 +41,14 @@ class ImageProcessor {
       ) async {
     
     Uint8List originalBytes = original.getBytes(order: img.ChannelOrder.rgba);
-    //Uint8List? maskBytes = brushMask?.getBytes(order: img.ChannelOrder.rgba);
 
     Map<String, dynamic> params = {
       'originalBytes': originalBytes,
       'origW': original.width,
       'origH': original.height,
       'maskBytes': maskBytes,
-      'maskW': maskW, //brushMask?.width ?? 0,
-      'maskH': maskH, //brushMask?.height ?? 0,
+      'maskW': maskW,
+      'maskH': maskH,
       'brightness': brightness,
       'contrast': contrast,
       'threshold': useDithering ? 128 : threshold, // Для дизеринга порог всегда 128

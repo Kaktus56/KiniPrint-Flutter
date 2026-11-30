@@ -12,7 +12,7 @@ class PixelImageWidget extends StatelessWidget {
     if (image == null) return const SizedBox();
     return CustomPaint(
       painter: PixelImagePainter(image!),
-      size: Size.infinite, // Занимает всё доступное пространство
+      size: Size.infinite,
     );
   }
 }
@@ -83,11 +83,9 @@ class BrushOverlayPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (previewSize.width == 0 || originalWidth == 0) return;
 
-    // Точный масштаб от пикселя оригинальной картинки до пикселя на экране
     double scale = size.width / originalWidth; 
     double onScreenBrushSize = brushSize * scale; 
 
-    // Рисуем текущую линию (пока палец/мышь нажаты)
     if (stroke.isNotEmpty) {
       final paint = Paint()
         ..color = isEraser ? Colors.transparent : color.withValues(alpha: 0.7)
@@ -108,7 +106,6 @@ class BrushOverlayPainter extends CustomPainter {
       }
     }
 
-    // Рисуем курсор (кружок), где сейчас находится мышь/палец
     if (hoverPos != null) {
       final cursorPaint = Paint()
         ..color = cursorColor
@@ -120,7 +117,7 @@ class BrushOverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant BrushOverlayPainter oldDelegate) {
-    return true; // Всегда перерисовываем, чтобы линия была плавной
+    return true;
   }
 }
 
@@ -156,7 +153,7 @@ class FlipControl extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
             IconButton.filledTonal(
-              iconSize: 32, // Крупная иконка
+              iconSize: 32,
               onPressed: onFlipH,
               icon: const Icon(Icons.flip),
               style: IconButton.styleFrom(
@@ -168,7 +165,7 @@ class FlipControl extends StatelessWidget {
               iconSize: 32,
               onPressed: onFlipV,
               icon: Transform(
-                transform: Matrix4.rotationZ(1.5708), // 90 градусов
+                transform: Matrix4.rotationZ(1.5708),
                 alignment: Alignment.center,
                 child: Icon(Icons.flip),
               ),
@@ -229,7 +226,7 @@ class PreciseSlider extends StatefulWidget {
   final double value;
   final double min;
   final double max;
-  final double defaultValue; // <-- Добавили значение по умолчанию
+  final double defaultValue;
   final int decimals;
   final ValueChanged<double> onChanged;
 
@@ -260,7 +257,6 @@ class _PreciseSliderState extends State<PreciseSlider> {
   @override
   void didUpdateWidget(covariant PreciseSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Если значение изменилось извне (например, сброс), обновляем текст
     if (widget.value != oldWidget.value && !_controller.text.contains(RegExp(r'[^0-9.,-]'))) {
       final val = double.tryParse(_controller.text.replaceAll(',', '.'));
       if (val != widget.value) {
@@ -289,7 +285,6 @@ class _PreciseSliderState extends State<PreciseSlider> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2.0),
       child: Column(
@@ -335,7 +330,6 @@ class _PreciseSliderState extends State<PreciseSlider> {
             max: widget.max,
             onChanged: (v) {
               widget.onChanged(v);
-              // Обновляем текст, пока двигаем ползунок
               _controller.text = v.toStringAsFixed(widget.decimals);
             },
           ),
@@ -347,7 +341,7 @@ class _PreciseSliderState extends State<PreciseSlider> {
 
 class ExpandableSection extends StatefulWidget {
   final String title;
-  final bool? isEnabled; // Если null, тумблер не показывается
+  final bool? isEnabled;
   final ValueChanged<bool>? onToggle;
   final VoidCallback onReset;
   final List<Widget> children;
@@ -395,7 +389,6 @@ class _ExpandableSectionState extends State<ExpandableSection> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          // Заголовок секции
           InkWell(
             onTap: () {
               setState(() => _isExpanded = !_isExpanded);
@@ -405,7 +398,6 @@ class _ExpandableSectionState extends State<ExpandableSection> {
               padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
               child: Row(
                 children: [
-                  // Тумблер включения всей секции
                   if (widget.isEnabled != null && widget.onToggle != null)
                     Switch(
                       value: widget.isEnabled!,
@@ -418,20 +410,17 @@ class _ExpandableSectionState extends State<ExpandableSection> {
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                   ),
-                  // Кнопка сброса
                   IconButton(
                     icon: Icon(Icons.restart_alt, color: context.tokens.iconDestructive),
                     onPressed: widget.onReset,
                     visualDensity: VisualDensity.compact,
                     tooltip: AppLocalizations.of(context).reset,
                   ),
-                  // Стрелочка вверх/вниз
                   Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
                 ],
               ),
             ),
           ),
-          // Содержимое секции (ползунки)
           if (_isExpanded && (widget.isEnabled ?? true))
             Padding(
               padding: const EdgeInsets.only(left: 8.0, right: 8.0, bottom: 8.0),
