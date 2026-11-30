@@ -4,11 +4,13 @@
 class PrinterStatus {
   final int? batteryLevel;
   final bool? isPrinting;
+  final int? temperature;
   final bool printCompleted;
 
   const PrinterStatus({
     this.batteryLevel,
     this.isPrinting,
+    this.temperature,
     this.printCompleted = false,
   });
 }

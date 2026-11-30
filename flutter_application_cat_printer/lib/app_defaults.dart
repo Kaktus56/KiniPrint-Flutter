@@ -77,6 +77,9 @@ class AppDefaults {
 // BLE behavior tuning. Protocol bytes belong to the protocol layer, not here.
 // Total reconnect budget = attempts * window + (attempts - 1) * pause.
 class BleDefaults {
+  /// Hex dump of every control frame and notification. For protocol work only.
+  static const bool protocolTrace = true;
+  
   // Auto-connect at startup / when adapter turns on (runs in background)
   static const int autoConnectAttempts = 5;
   static const int autoConnectWindowSeconds = 6;

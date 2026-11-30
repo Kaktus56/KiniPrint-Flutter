@@ -22,6 +22,9 @@ class PrinterManager extends ChangeNotifier {
   double _printProgress = 0.0;
   double get printProgress => _printProgress;
 
+  int _temperature = -1;
+  int get temperature => _temperature;
+
   bool _isBusy = false;
   bool get isBusy => _isBusy;
 
@@ -32,6 +35,9 @@ class PrinterManager extends ChangeNotifier {
   /// Whether this advertised name belongs to the active protocol's printer.
   bool isSupportedPrinter(String name) => _protocol.matchesDeviceName(name);
   
+  String _hex(List<int> bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ');
+
   BluetoothAdapterState get btState => _btState;
   int get batteryLevel => _batteryLevel;
   bool get isConnected => _isConnected;
@@ -65,6 +71,12 @@ class PrinterManager extends ChangeNotifier {
     _initBluetooth();
   }
 
+  /// Single place for control writes, so tracing lives in one spot.
+  Future<void> _writeControl(List<int> bytes) async {
+    if (BleDefaults.protocolTrace) debugPrint('TX ${_hex(bytes)}');
+    await _char01!.write(bytes, withoutResponse: true);
+  }
+
   Future<void> _initBluetooth() async {
     final prefs = await SharedPreferences.getInstance();
     _autoConnectEnabled = prefs.getBool('auto_connect_enabled') ?? true;
@@ -78,6 +90,7 @@ class PrinterManager extends ChangeNotifier {
     if (state != BluetoothAdapterState.on) {
       _isConnected = false;
       _batteryLevel = -1;
+      _temperature = -1;
       _char01 = null;
       _char03 = null;
       _device = null;
@@ -176,13 +189,13 @@ class PrinterManager extends ChangeNotifier {
         await _notifySub?.cancel();
         _notifySub = char02.onValueReceived.listen(_parsePrinterResponse);
       }
-
+      
       // initialization MXW01      
-      await _char01!.write(_protocol.versionRequest(), withoutResponse: true); // version
+      await _writeControl(_protocol.versionRequest());//, withoutResponse: true); // version
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_protocol.intensityCommand(_settings.heatIntensity), withoutResponse: true); // heat intensity 93
+      await _writeControl(_protocol.intensityCommand(_settings.heatIntensity));//, withoutResponse: true); // heat intensity 93
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_protocol.statusRequest(), withoutResponse: true); // status
+      await _writeControl(_protocol.statusRequest());//, withoutResponse: true); // status
 
       _device = device;
       _isConnected = true;
@@ -315,9 +328,12 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
   }
 
   void _parsePrinterResponse(List<int> data) {
+    if (BleDefaults.protocolTrace) debugPrint('RX ${_hex(data)}');
+
     final status = _protocol.parseNotification(data);
     if (status == null) return;
     if (status.batteryLevel != null) _batteryLevel = status.batteryLevel!;
+    if (status.temperature != null) _temperature = status.temperature!;
     if (status.isPrinting == true && !_isPrinterPrinting && _isBusy) {
       _isPrinterPrinting = true;
       debugPrint('Printer started printing.');
@@ -329,6 +345,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
       debugPrint('Printer reported print completion (0xAA).');
       _isPrinterPrinting = false;
       _printProgress = 0.0;
+    }
+    if (BleDefaults.protocolTrace) {
+      debugPrint('Parsed: battery=$_batteryLevel% temp=$_temperature°C '
+          'printing=${status.isPrinting} done=${status.printCompleted}');
     }
     notifyListeners();
   }
@@ -354,19 +374,19 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
     try {
       debugPrint('Initializing...');
-      await _char01!.write(_protocol.versionRequest(), withoutResponse: true);
+      await _writeControl(_protocol.versionRequest());//, withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_protocol.intensityCommand(_settings.heatIntensity), withoutResponse: true);
+      await _writeControl(_protocol.intensityCommand(_settings.heatIntensity));//, withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_protocol.statusRequest(), withoutResponse: true);
+      await _writeControl(_protocol.statusRequest());//, withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 100));
 
       // (Print Request, 0xA9)
       final int totalRows = data.length ~/ widthBytes;
       debugPrint('Sending print request (0xA9) for $totalRows rows...');
-      await _char01!.write(
-        _protocol.printRequest(totalRows, widthBytes),
-        withoutResponse: true,
+      await _writeControl(
+        _protocol.printRequest(totalRows, widthBytes)
+        //, withoutResponse: true,
       );
 
       // Waiting reply from printer
@@ -401,7 +421,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
 
       // Flush: tells the printer to start physical printing
       debugPrint('Flushing (0xAD)...');
-      await _char01!.write(_protocol.flushCommand(), withoutResponse: true);
+      await _writeControl(_protocol.flushCommand());//, withoutResponse: true);
       
       _isTransmitting = false;
       _isPrinterPrinting = true;
@@ -445,13 +465,13 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     if (!_isConnected || _char01 == null || _char03 == null) return;
     try {
       // initialization
-      await _char01!.write(_protocol.versionRequest(), withoutResponse: true);
+      await _writeControl(_protocol.versionRequest());//, withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 20));
-      await _char01!.write(_protocol.intensityCommand(_settings.heatIntensity), withoutResponse: true);
+      await _writeControl(_protocol.intensityCommand(_settings.heatIntensity));//, withoutResponse: true);
       await Future.delayed(const Duration(milliseconds: 50));
-      await _char01!.write(
-        _protocol.printRequest(lines, widthBytes),
-        withoutResponse: true,
+      await _writeControl(
+        _protocol.printRequest(lines, widthBytes)
+        //, withoutResponse: true,
       );
       await Future.delayed(const Duration(milliseconds: 100));
 
@@ -463,7 +483,7 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
         await Future.delayed(_protocol.interChunkDelay);
       }
 
-      await _char01!.write(_protocol.flushCommand(), withoutResponse: true);
+      await _writeControl(_protocol.flushCommand());//, withoutResponse: true);
     } catch (e) {
       debugPrint('Feed error: $e');
     }

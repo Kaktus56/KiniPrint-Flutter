@@ -113,10 +113,19 @@ class Mxw01Protocol implements PrinterProtocol {
     if (command == 0xA1 && payloadLength >= 4) {
       final battery = payload[3]; // payload[3];
       final state = payload[0]; // payload[0];
+      // Observed on MXW01 firmware: 0x00 standby, 0x02 printing.
+      // payload[4] is temperature in Celsius (rose 31 -> 39 during a job).
+      return PrinterStatus(
+        batteryLevel: battery <= 100 ? battery : null,
+        isPrinting: state == 0x02 ? true : (state == 0x00 ? false : null),
+        temperature: payloadLength >= 5 ? payload[4] : null,
+      );
+      /*
       return PrinterStatus(
         batteryLevel: (battery >= 0 && battery <= 100) ? battery : null,
         isPrinting: state == 0x01 ? true : (state == 0x00 ? false : null),
       );
+      */
     }
     return null;
   }
