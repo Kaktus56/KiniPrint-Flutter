@@ -63,13 +63,16 @@ dev_dependencies:
 # following page: https://dart.dev/tools/pub/pubspec
 
 flutter_launcher_icons:
+  # Android icon
+  image_path: "assets/icon/icon_android.png" 
   android: true
-  ios: false
-  image_path: "assets/icon/icon.png"
+  # iOS icon
+  image_path_ios: "assets/icon/icon_ios.png"
   windows:
     generate: true
-    image_path: "assets/icon/icon.png"
-    icon_size: 256
+    # Windows icon
+    image_path: "assets/icon/icon_windows_256.png" 
+    icon_size: 256 # min:48, max:256, default: 48
 
 # The following section is specific to Flutter packages.
 flutter:
