@@ -63,44 +63,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
             ),
           ),
-          ListTile(
-            title: Row(
-              children: [
-                Expanded(child: Text(l.heatIntensity(heat.round()))),
-                IconButton(
-                  icon: const Icon(Icons.restart_alt, size: 18),
-                  tooltip: l.heatResetTooltip(AppDefaults.heatIntensity),
-                  onPressed: heat.round() == AppDefaults.heatIntensity
-                      ? null
-                      : () {
-                          settings.setHeatIntensity(AppDefaults.heatIntensity);
-                          setState(() => _heatDraft = null);
-                        },
-                ),
-              ],
+          if (printer.supportsHeatControl)
+            ListTile(
+              title: Row(
+                children: [
+                  Expanded(child: Text(l.heatIntensity(heat.round()))),
+                  IconButton(
+                    icon: const Icon(Icons.restart_alt, size: 18),
+                    tooltip: l.heatResetTooltip(AppDefaults.heatIntensity),
+                    onPressed: heat.round() == AppDefaults.heatIntensity
+                        ? null
+                        : () {
+                            settings.setHeatIntensity(AppDefaults.heatIntensity);
+                            setState(() => _heatDraft = null);
+                          },
+                  ),
+                ],
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Slider(
+                    value: heat,
+                    min: 0,
+                    max: 255,
+                    divisions: 255,
+                    label: heat.round().toString(),
+                    onChanged: (v) => setState(() => _heatDraft = v),
+                    onChangeEnd: (v) {
+                      settings.setHeatIntensity(v.round());
+                      setState(() => _heatDraft = null);
+                    },
+                  ),
+                  Text(
+                    l.heatExperimental,
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Slider(
-                  value: heat,
-                  min: 0,
-                  max: 255,
-                  divisions: 255,
-                  label: heat.round().toString(),
-                  onChanged: (v) => setState(() => _heatDraft = v),
-                  onChangeEnd: (v) {
-                    settings.setHeatIntensity(v.round());
-                    setState(() => _heatDraft = null);
-                  },
-                ),
-                Text(
-                  l.heatExperimental,
-                  style: TextStyle(fontSize: 12),
-                ),
-              ],
-            ),
-          ),
 
           _header(context, l.sectionAppearance),
           Padding(

@@ -21,6 +21,9 @@ class Mxw01Protocol implements PrinterProtocol {
       serviceUuids.any((u) => u.toLowerCase().contains(serviceUuidPart));
 
   @override
+  bool get supportsHeatControl => false;
+
+  @override
   String get serviceUuidPart => 'ae30';
   @override
   String get controlCharUuidPart => 'ae01';

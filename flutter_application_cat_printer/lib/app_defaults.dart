@@ -78,7 +78,7 @@ class AppDefaults {
 // Total reconnect budget = attempts * window + (attempts - 1) * pause.
 class BleDefaults {
   /// Hex dump of every control frame and notification. For protocol work only.
-  static const bool protocolTrace = true;
+  static const bool protocolTrace = false;
   
   // Auto-connect at startup / when adapter turns on (runs in background)
   static const int autoConnectAttempts = 5;

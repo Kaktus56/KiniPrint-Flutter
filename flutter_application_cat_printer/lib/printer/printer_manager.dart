@@ -28,6 +28,8 @@ class PrinterManager extends ChangeNotifier {
   bool _isBusy = false;
   bool get isBusy => _isBusy;
 
+  bool get supportsHeatControl => _protocol.supportsHeatControl;
+
   bool _isPrinterPrinting = false;
   bool _isTransmitting = false;
   bool get isTransmitting => _isTransmitting;

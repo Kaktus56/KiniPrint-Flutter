@@ -1,5 +1,5 @@
 name: flutter_application_cat_printer
-description: "Offline Bluetooth printing on MXW01 thermal mini printers, with full manual control over the image pipeline."
+description: "Offline Bluetooth printing on thermal mini printers, with full manual control over the image pipeline."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

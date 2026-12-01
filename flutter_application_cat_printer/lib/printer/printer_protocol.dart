@@ -32,6 +32,11 @@ abstract class PrinterProtocol {
   bool matchesAdvertisement(List<String> serviceUuids) =>
       serviceUuids.any((u) => u.toLowerCase().contains(serviceUuidPart));
 
+  /// Whether the firmware honors the intensity command. MXW01 accepts A2 but
+  /// ignores it — verified against the reference client at 0x28 and 0xFF.
+  /// The settings UI hides the heat slider until a protocol reports true.
+  bool get supportsHeatControl => false;
+
   /// Substrings matched against service / characteristic UUIDs.
   String get serviceUuidPart;
   String get controlCharUuidPart;
