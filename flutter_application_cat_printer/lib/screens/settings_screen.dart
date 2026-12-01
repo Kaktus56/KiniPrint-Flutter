@@ -42,9 +42,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ListTile(
             title: Text(l.protocol),
-            subtitle: protocols.length < 2
-                ? Text(l.protocolSingleHint)
-                : null,
+            subtitle: printer.firmwareVersion != null
+                ? Text(l.firmwareVersion(printer.firmwareVersion!))
+                : (protocols.length < 2
+                    ? Text(l.protocolSingleHint)
+                    : null),
             trailing: DropdownButton<String>(
               value: settings.printerProtocolId,
               items: protocols.entries

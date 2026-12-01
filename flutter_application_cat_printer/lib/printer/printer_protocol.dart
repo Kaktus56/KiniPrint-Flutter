@@ -5,12 +5,14 @@ class PrinterStatus {
   final int? batteryLevel;
   final bool? isPrinting;
   final int? temperature;
+  final String? firmwareVersion;
   final bool printCompleted;
 
   const PrinterStatus({
     this.batteryLevel,
     this.isPrinting,
     this.temperature,
+    this.firmwareVersion,
     this.printCompleted = false,
   });
 }
@@ -24,6 +26,11 @@ abstract class PrinterProtocol {
 
   /// Match against the advertised device name.
   bool matchesDeviceName(String name);
+
+  /// Identify by advertised service, not by name: the same hardware ships
+  /// under dozens of brand names.
+  bool matchesAdvertisement(List<String> serviceUuids) =>
+      serviceUuids.any((u) => u.toLowerCase().contains(serviceUuidPart));
 
   /// Substrings matched against service / characteristic UUIDs.
   String get serviceUuidPart;

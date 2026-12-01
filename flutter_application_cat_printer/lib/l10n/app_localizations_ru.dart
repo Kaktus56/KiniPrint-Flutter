@@ -345,4 +345,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get linkError => 'Не удалось открыть ссылку.';
+
+  @override
+  String firmwareVersion(String version) {
+    return 'Прошивка $version';
+  }
 }

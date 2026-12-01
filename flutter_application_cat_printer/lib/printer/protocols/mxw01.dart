@@ -17,6 +17,10 @@ class Mxw01Protocol implements PrinterProtocol {
   bool matchesDeviceName(String name) => name.toLowerCase().contains('mxw01');
 
   @override
+  bool matchesAdvertisement(List<String> serviceUuids) =>
+      serviceUuids.any((u) => u.toLowerCase().contains(serviceUuidPart));
+
+  @override
   String get serviceUuidPart => 'ae30';
   @override
   String get controlCharUuidPart => 'ae01';
@@ -71,6 +75,8 @@ class Mxw01Protocol implements PrinterProtocol {
   }
 
   /// CRC-8 / DALLAS-MAXIM: poly 0x07, init 0x00, no reflection, no xor-out.
+  /// Verified byte-for-byte against the reference implementation's lookup table
+  /// (cmds.py): payload [0x5D] -> 0x94, matching our TX 22 21 a2 00 01 00 5d 94 ff.
   int _crc8(List<int> data) {
     int crc = 0x00;
     for (final b in data) {
@@ -120,12 +126,13 @@ class Mxw01Protocol implements PrinterProtocol {
         isPrinting: state == 0x02 ? true : (state == 0x00 ? false : null),
         temperature: payloadLength >= 5 ? payload[4] : null,
       );
-      /*
-      return PrinterStatus(
-        batteryLevel: (battery >= 0 && battery <= 100) ? battery : null,
-        isPrinting: state == 0x01 ? true : (state == 0x00 ? false : null),
-      );
-      */
+    }
+    if (command == 0xB1 && payloadLength >= 1) {
+      // Version string is ASCII; some firmwares NUL-terminate it.
+      final end = payload.indexOf(0);
+      final bytes = end < 0 ? payload : payload.sublist(0, end);
+      if (bytes.isEmpty) return null;
+      return PrinterStatus(firmwareVersion: String.fromCharCodes(bytes));
     }
     return null;
   }

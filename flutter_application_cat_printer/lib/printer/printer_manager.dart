@@ -35,6 +35,13 @@ class PrinterManager extends ChangeNotifier {
   /// Whether this advertised name belongs to the active protocol's printer.
   bool isSupportedPrinter(String name) => _protocol.matchesDeviceName(name);
   
+  /// Service match first, name match as fallback for devices that do not
+  /// advertise their services in the advertisement packet.
+  bool isSupportedResult(ScanResult r) =>
+      _protocol.matchesAdvertisement(
+        r.advertisementData.serviceUuids.map((g) => g.toString()).toList(),
+      ) || _protocol.matchesDeviceName(r.advertisementData.advName);
+
   String _hex(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(' ');
 
@@ -45,6 +52,9 @@ class PrinterManager extends ChangeNotifier {
   List<ScanResult> get scanResults => _scanResults;
   String get deviceName => _device?.advName ?? _device?.remoteId.str ?? '';
   bool get isPrinterPrinting => _isPrinterPrinting;
+
+  String? _firmwareVersion;
+  String? get firmwareVersion => _firmwareVersion;
 
   bool _isAutoConnecting = false;
   bool get isAutoConnecting => _isAutoConnecting;
@@ -91,6 +101,7 @@ class PrinterManager extends ChangeNotifier {
       _isConnected = false;
       _batteryLevel = -1;
       _temperature = -1;
+      _firmwareVersion = null;
       _char01 = null;
       _char03 = null;
       _device = null;
@@ -334,6 +345,10 @@ Future<bool> _tryAutoConnect({bool manual = false}) async {
     if (status == null) return;
     if (status.batteryLevel != null) _batteryLevel = status.batteryLevel!;
     if (status.temperature != null) _temperature = status.temperature!;
+        if (status.firmwareVersion != null) {
+      _firmwareVersion = status.firmwareVersion;
+      debugPrint('Printer firmware: $_firmwareVersion');
+    }
     if (status.isPrinting == true && !_isPrinterPrinting && _isBusy) {
       _isPrinterPrinting = true;
       debugPrint('Printer started printing.');

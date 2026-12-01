@@ -343,4 +343,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkError => 'Could not open the link.';
+
+  @override
+  String firmwareVersion(String version) {
+    return 'Firmware $version';
+  }
 }

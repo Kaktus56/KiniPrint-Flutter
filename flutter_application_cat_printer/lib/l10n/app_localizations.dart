@@ -709,6 +709,12 @@ abstract class AppLocalizations {
   /// In ru, this message translates to:
   /// **'Не удалось открыть ссылку.'**
   String get linkError;
+
+  /// No description provided for @firmwareVersion.
+  ///
+  /// In ru, this message translates to:
+  /// **'Прошивка {version}'**
+  String firmwareVersion(String version);
 }
 
 class _AppLocalizationsDelegate

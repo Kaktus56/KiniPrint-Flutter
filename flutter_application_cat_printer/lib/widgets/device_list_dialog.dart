@@ -64,7 +64,8 @@ class DeviceListDialog extends StatelessWidget {
                         final name = res.advertisementData.advName.isNotEmpty
                             ? res.advertisementData.advName
                             : l.unknownDevice;
-                        final isPrinter = printer.isSupportedPrinter(name);
+                        //final isPrinter = printer.isSupportedPrinter(name);
+                        final isPrinter = printer.isSupportedResult(res);
                         return Material(
                           color: Colors.transparent,
                           child: ListTile(

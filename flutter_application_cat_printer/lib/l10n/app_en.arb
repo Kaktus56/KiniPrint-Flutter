@@ -118,5 +118,7 @@
   "feedLengthLabel": "Length (mm)",
   "feedAction": "Feed",
   "viewOnGitHub": "View on GitHub",
-  "linkError": "Could not open the link."
+  "linkError": "Could not open the link.",
+  "firmwareVersion": "Firmware {version}",
+  "@firmwareVersion": {"placeholders": {"version": {"type": "String"}}}
 }

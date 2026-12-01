@@ -118,5 +118,7 @@
   "feedLengthLabel": "Длина (мм)",
   "feedAction": "Выдвинуть",
   "viewOnGitHub": "Открыть на GitHub",
-  "linkError": "Не удалось открыть ссылку."
+  "linkError": "Не удалось открыть ссылку.",
+  "firmwareVersion": "Прошивка {version}",
+  "@firmwareVersion": {"placeholders": {"version": {"type": "String"}}}
 }
