@@ -1,6 +1,6 @@
 import 'dart:ui';
 class AppDefaults {
-  static const String appName = 'CatPrinter';
+  static const String appName = 'KiniPrint';
     static const String repoUrl =
       'https://github.com/Kaktus56/Cat-Printer-MXW01-Flutter-app';
 

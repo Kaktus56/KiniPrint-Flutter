@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="28" />
     
     <application
-        android:label="flutter_application_cat_printer"
+        android:label="KiniPrint"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

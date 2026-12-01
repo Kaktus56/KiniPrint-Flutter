@@ -39,7 +39,7 @@ class DeviceListDialog extends StatelessWidget {
         height: 400,
         child: Column(
           children: [
-            if (!printer.isConnected)
+            //if (!printer.isConnected)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: ElevatedButton.icon(
