@@ -1,6 +1,7 @@
 import 'package:image/image.dart' as img;
 import 'dart:async';
 import 'dart:ui' as ui;
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 class ProcessedResult {
@@ -250,24 +251,25 @@ class ImageProcessor {
       processed = img.gaussianBlur(processed, radius: blurRadius.toInt());
     }  
 
-    if (sobelWeight > 0.01) {
-      img.Image edges = img.sobel(processed);
-      edges = img.invert(edges); 
+    if (edgeEnhance) {
+      processed = _applyEdgeEnhance(processed);
+    }
 
+    if (sobelWeight > 0.01) {
+      // Bitmaper treats HIGH values as ink; we treat LOW (dark) values as ink.
+      // Its blend toward a bright-edge map adds ink at edges, which in our
+      // polarity means blending toward an INVERTED magnitude. Keep the invert.
+      final img.Image edges = _sobelEdgeMask(processed);
       for (int y = 0; y < processed.height; y++) {
         for (int x = 0; x < processed.width; x++) {
           final p = processed.getPixel(x, y);
           final e = edges.getPixel(x, y);
-          int r = (p.r * (1 - sobelWeight) + e.r * sobelWeight).round().clamp(0, 255);
-          int g = (p.g * (1 - sobelWeight) + e.g * sobelWeight).round().clamp(0, 255);
-          int b = (p.b * (1 - sobelWeight) + e.b * sobelWeight).round().clamp(0, 255);
+          final int r = (p.r * (1 - sobelWeight) + e.r * sobelWeight).round().clamp(0, 255);
+          final int g = (p.g * (1 - sobelWeight) + e.g * sobelWeight).round().clamp(0, 255);
+          final int b = (p.b * (1 - sobelWeight) + e.b * sobelWeight).round().clamp(0, 255);
           processed.setPixelRgb(x, y, r, g, b);
         }
       }
-    }
-
-    if (edgeEnhance) {
-      processed = _applyEdgeEnhance(processed);
     }
 
     // --- CANVAS ---
@@ -498,5 +500,33 @@ class ImageProcessor {
 
     final img.Image strip = img.copyCrop(src, x: sx, y: sy, width: w, height: h);
     img.compositeImage(dst, strip, dstX: ox, dstY: oy);
+  }
+
+  /// Sobel magnitude with Bitmaper's kernels, sqrt and clamp, then INVERTED:
+  /// Bitmaper's ink is a high value, ours is a dark one, so an edge must be dark
+  /// here to add ink at that pixel. Border pixels keep their original value,
+  /// exactly as in Bitmaper.
+  static img.Image _sobelEdgeMask(img.Image src) {
+    const List<List<int>> gx = [[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]];
+    const List<List<int>> gy = [[-1, -2, -1], [0, 0, 0], [1, 2, 1]];
+    final img.Image out = src.clone();
+    for (int y = 1; y < src.height - 1; y++) {
+      for (int x = 1; x < src.width - 1; x++) {
+        int sx = 0, sy = 0;
+        for (int ky = -1; ky <= 1; ky++) {
+          for (int kx = -1; kx <= 1; kx++) {
+            final p = src.getPixel(x + kx, y + ky);
+            // Luma: Bitmaper works on a single-channel grayscale matrix.
+            final int v = (0.299 * p.r + 0.587 * p.g + 0.114 * p.b).round();
+            sx += gx[ky + 1][kx + 1] * v;
+            sy += gy[ky + 1][kx + 1] * v;
+          }
+        }
+        final int m = math.sqrt(sx * sx + sy * sy).round().clamp(0, 255);
+        final int inv = 255 - m;
+        out.setPixelRgb(x, y, inv, inv, inv);
+      }
+    }
+    return out;
   }
 }

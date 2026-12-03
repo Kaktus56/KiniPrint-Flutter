@@ -16,11 +16,17 @@ Future<void> showAppAboutDialog(BuildContext context) async {
   } catch (_) {
     // Version is unavailable on some platforms; not fatal.
   }
+
+  final code = Localizations.localeOf(context).languageCode;
+  final known = AppLocalizations.supportedLocales
+      .any((loc) => loc.languageCode == code);
+  final lang = known ? code : 'en';
   try {
-    description = await rootBundle.loadString('assets/about.md');
+    description = await rootBundle.loadString('assets/about_$lang.md');
   } catch (_) {
     description = l.aboutUnavailable;
   }
+
   if (!context.mounted) return;
 
   return showDialog<void>(

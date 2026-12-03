@@ -46,6 +46,7 @@ dependencies:
     sdk: flutter
   intl: any
   url_launcher: ^6.3.3
+  device_info_plus: ^13.3.0
 
 dev_dependencies:
   flutter_test:
@@ -84,7 +85,8 @@ flutter:
   generate: true
 
   assets:
-    - assets/about.md
+    - assets/about_ru.md
+    - assets/about_en.md
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

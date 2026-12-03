@@ -2,7 +2,7 @@ import 'dart:ui';
 class AppDefaults {
   static const String appName = 'KiniPrint';
     static const String repoUrl =
-      'https://github.com/Kaktus56/Cat-Printer-MXW01-Flutter-app';
+      'https://github.com/Kaktus56/KiniPrint-Flutter';
 
   static const int seedColorValue = 0xFF009688; //0xFF2196F3; // Colors.blue
   static const int surfaceSeedValue = 0xFF009688; // surfaces tint, independent of accent

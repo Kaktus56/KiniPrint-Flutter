@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 
 import 'dart:math' as math;
 
@@ -141,21 +143,37 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _requestPermissions() async {
+    // Desktop platforms gate Bluetooth at the OS level; nothing to request here.
+    if (!Platform.isAndroid) return;
+
+    int sdkInt = 0;
+    try {
+      final info = await DeviceInfoPlugin().androidInfo;
+      sdkInt = info.version.sdkInt;
+    } catch (_) {
+      // Detection failed: fall back to the legacy path. Asking for more is
+      // safer than breaking scanning on Android 11 and below.
+    }
+
+    // Android 12+ declares neverForLocation on BLUETOOTH_SCAN, so location
+    // is neither declared nor needed there.
+    final permissions = <Permission>[
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      if (sdkInt < 31) Permission.location,
+    ];
+
+    /*
     // Request Bluetooth and location permissions
     Map<Permission, PermissionStatus> statuses = await [
       Permission.bluetoothScan,
       Permission.bluetoothConnect,
       Permission.location,
-    ].request();
+    ].request(); 
+    */
 
-    statuses.forEach((permission, status) {
-      debugPrint('$permission: $status');
-    });
-
-    if (statuses[Permission.location]?.isDenied ?? true) {
-      // Location denied
-      // Required for BLE scanning on Android 11 and below
-    }
+    final statuses = await permissions.request();
+    statuses.forEach((permission, status) => debugPrint('$permission: $status'));
   }
 
   void _saveSettings() => _state.saveSettings();
