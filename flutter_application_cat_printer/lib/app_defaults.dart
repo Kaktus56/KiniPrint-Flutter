@@ -4,8 +4,16 @@ class AppDefaults {
     static const String repoUrl =
       'https://github.com/Kaktus56/Cat-Printer-MXW01-Flutter-app';
 
-  static const int seedColorValue = 0xFF2196F3; // Colors.blue
-  static const int surfaceSeedValue = 0xFF2196F3; // surfaces tint, independent of accent
+  static const int seedColorValue = 0xFF009688; //0xFF2196F3; // Colors.blue
+  static const int surfaceSeedValue = 0xFF009688; // surfaces tint, independent of accent
+
+  /*
+  static const List<int> accentPresets = [
+    0xFF2196F3, 0xFF3F51B5, 0xFF673AB7, 0xFF9C27B0,
+    0xFFE91E63, 0xFFF44336, 0xFFFF5722, 0xFFFF9800,
+    0xFFFFC107, 0xFF8BC34A, 0xFF4CAF50, 0xFF009688,
+    0xFF00BCD4, 0xFF607D8B,
+  ];*/
 
   // Filter defaults
   static const bool isFiltersEnabled = true;
