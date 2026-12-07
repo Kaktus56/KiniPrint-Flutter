@@ -59,12 +59,11 @@ class _PreviewAreaState extends State<PreviewArea> {
 
   Future<void> _pickImage() async {
     final ok = await _state.pickImage();
-    final l = AppLocalizations.of(context);
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l.imageLoadError)),
-      );
-    }
+    if (!mounted) return;
+    if (ok) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context).imageLoadError)),
+    );
   }
 
   @override

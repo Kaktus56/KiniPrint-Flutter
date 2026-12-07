@@ -1,4 +1,4 @@
-name: flutter_application_cat_printer
+name: kiniprint
 description: "Offline Bluetooth printing on thermal mini printers, with full manual control over the image pipeline."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.

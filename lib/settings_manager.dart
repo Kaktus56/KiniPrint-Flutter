@@ -62,14 +62,12 @@ class SettingsManager {
     for (final entry in s.entries) {
       final k = '$_prefix${entry.key}';
       final v = entry.value;
-      if (v is bool) {
-        await prefs.setBool(k, v);
-      } else if (v is int) await prefs.setInt(k, v);
-      else if (v is double) await prefs.setDouble(k, v);
-      else if (v is String) await prefs.setString(k, v);
-      else if (v is Map<String, bool>) {
+      if (v is bool) { await prefs.setBool(k, v);
+        } else if (v is int) { await prefs.setInt(k, v);
+        } else if (v is double) { await prefs.setDouble(k, v);
+        } else if (v is String) { await prefs.setString(k, v);
         // Persisted as JSON
-        await prefs.setString(k, jsonEncode(v));
+        } else if (v is Map<String, bool>) {await prefs.setString(k, jsonEncode(v));
       }
     }
   }

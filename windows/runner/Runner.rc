@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "KiniPrint" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "KiniPrint" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Kaktus56. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright © 2026 Kaktus56. MIT License." "\0"
             VALUE "OriginalFilename", "KiniPrint.exe" "\0"
             VALUE "ProductName", "KiniPrint" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

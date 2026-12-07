@@ -369,8 +369,6 @@ class _ExpandableSectionState extends State<ExpandableSection> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6.0),
       clipBehavior: Clip.antiAlias,

@@ -1,6 +1,6 @@
 {
-    "name": "flutter_application_cat_printer",
-    "short_name": "flutter_application_cat_printer",
+    "name": "kiniprint",
+    "short_name": "kiniprint",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

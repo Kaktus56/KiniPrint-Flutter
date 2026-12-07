@@ -10,17 +10,18 @@ Future<void> showAppAboutDialog(BuildContext context) async {
   final l = AppLocalizations.of(context);
   String version = '—';
   String description = '';
+
+  final code = Localizations.localeOf(context).languageCode;
+  final known = AppLocalizations.supportedLocales
+      .any((loc) => loc.languageCode == code);
+  final lang = known ? code : 'en';
+  
   try {
     final info = await PackageInfo.fromPlatform();
     version = '${info.version}+${info.buildNumber}';
   } catch (_) {
     // Version is unavailable on some platforms; not fatal.
   }
-
-  final code = Localizations.localeOf(context).languageCode;
-  final known = AppLocalizations.supportedLocales
-      .any((loc) => loc.languageCode == code);
-  final lang = known ? code : 'en';
   try {
     description = await rootBundle.loadString('assets/about_$lang.md');
   } catch (_) {
