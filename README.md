@@ -20,7 +20,7 @@ you print and lets you control every step.
 - **Transforms** — rotation ±180°, scale 0.1–3×, X/Y offset, horizontal/vertical
   flip, four-side crop, N×M pattern with adjustable spacing.
 - **Pixel brush** — black, white and eraser, adjustable size, lock switch.
-  Mouse: RMB paint, `E` toggles the eraser. Touch supported.
+  Mouse: LMB paint, `E` toggles the eraser. Touch supported.
 - **Printing** — real transfer progress with cancel, paper feed, battery,
   temperature and firmware version readout.
 - **Appearance** — light/dark/system theme, separate accent and background
