@@ -20,7 +20,7 @@ you print and lets you control every step.
 - **Transforms** — rotation ±180°, scale 0.1–3×, X/Y offset, horizontal/vertical
   flip, four-side crop, N×M pattern with adjustable spacing.
 - **Pixel brush** — black, white and eraser, adjustable size, lock switch.
-  Mouse: LMB white, RMB black, `E` toggles the eraser. Touch supported.
+  Mouse: RMB paint, `E` toggles the eraser. Touch supported.
 - **Printing** — real transfer progress with cancel, paper feed, battery,
   temperature and firmware version readout.
 - **Appearance** — light/dark/system theme, separate accent and background
@@ -77,8 +77,8 @@ flutter build apk --release
 **Windows:** `NuGet.exe` must be on `PATH` — the Bluetooth plugin needs it during
 the build.
 
-**Android:** `minSdk` must satisfy `flutter_blue_plus` (21+). No camera or
-storage permissions are required.
+**Android:** `minSdk` follows the Flutter SDK default (`flutter.minSdkVersion`).
+No camera or storage permissions are required.
 
 ## Project layout
 
